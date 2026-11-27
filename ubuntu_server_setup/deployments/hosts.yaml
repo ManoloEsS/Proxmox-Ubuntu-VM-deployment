@@ -1,0 +1,7 @@
+all:
+  children:
+    ubuntu_servers:
+      hosts:
+        ubuntu-server:
+          ansible_host: 192.168.1.100
+          ansible_user: manoloess

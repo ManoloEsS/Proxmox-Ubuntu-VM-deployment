@@ -572,7 +572,7 @@ To avoid interference and confusion, disable the XB7's WiFi so devices only conn
 
 ### 10.6 (Advanced) Configure DNS on clients that bypass router DHCP
 
-Some Linux setups (e.g., Arch Linux with systemd-networkd + iwd) ignore DHCP-provided DNS servers. You can set Pi-hole as the DNS resolver directly on those machines.
+Some Linux setups may not use DHCP-provided DNS servers. You can set Pi-hole as the DNS resolver directly on those machines using their network manager.
 
 **systemd-networkd** (`/etc/systemd/network/20-wlan.network` or similar):
 
@@ -673,9 +673,9 @@ Install the CIFS utilities:
 sudo apt install cifs-utils -y
 ```
 
-**Arch Linux:**
+**Fedora:**
 ```bash
-sudo pacman -S cifs-utils
+sudo dnf install cifs-utils
 ```
 
 Create the mount point:
@@ -1068,7 +1068,7 @@ rm -rf lua-language-server-3.18.2-linux-x64
 
 # Formatters
 mise use -g ruff@latest       # Python formatter
-sudo pacman -S shfmt shellcheck  # Optional: shell formatting
+# Install shfmt and shellcheck using apt or dnf if available.
 ```
 
 > LSP servers must be on `$PATH` for Eglot to find them. Check with: `which typescript-language-server`, `which pyright`, `which lua-language-server`.
@@ -1090,7 +1090,7 @@ Then restart Emacs.
 | Machine | What to do |
 |---------|------------|
 | **homebase** | Install Syncthing (Step 15), configure via SSH tunnel, share `org` folder |
-| **home** | Install Syncthing (`sudo pacman -S syncthing`), `systemctl --user enable --now syncthing`, accept `org` folder, set path to `~/org` |
+| **home** | Install Syncthing using apt or dnf, `systemctl --user enable --now syncthing`, accept `org` folder, set path to `~/org` |
 | **workstation** | Same as home, accept both `workspace` and `org` folders |
 | **all** | Update Doom `org-directory` to `~/org`, install LSP servers |
 
@@ -1167,9 +1167,9 @@ This is the most common reason Pi-hole stops working from remote Tailscale devic
 
 ---
 
-## Step 21: Set up a new client machine (fresh Omarchy install)
+## Step 21: Set up a new client machine
 
-Use this to bring a brand-new Omarchy install to the same state as this desktop — SSH to N9, Syncthing, dotfiles, and Neovim. Everything the new machine needs lives in GitHub/Gitea or in the N9 workspace snapshot at `/srv/files/workspace`.
+Use this to set up a new Linux client with SSH to N9, Syncthing, dotfiles, and Neovim. Review the client-specific configuration and the N9 workspace snapshot at `/srv/files/workspace` before applying them.
 
 ### 21.1 Tailscale
 
@@ -1218,7 +1218,7 @@ ssh -p 222 git@n9
 ### 21.4 Syncthing
 
 ```bash
-sudo pacman -S syncthing        # or your distro's package
+# Install Syncthing using apt or dnf before starting the user service.
 systemctl --user enable --now syncthing
 ```
 
@@ -1246,52 +1246,9 @@ rsync -aP --delete n9:/srv/files/workspace/ ~/workspace/
 
 ### 21.5 Dotfiles and Neovim
 
-Clone the dotfiles repo, then install everything it manages:
-
-```bash
-git clone git@github.com:ManoloEsS/dotfiles_omarchy_desktop.git ~/dotfiles_omarchy_desktop
-cd ~/dotfiles_omarchy_desktop
-```
-
-Install base tools, Oh My Zsh, and set zsh as the default shell (needs an AUR helper such as `yay`):
-
-```bash
-./omarchy_scripts/install-dev-tools.sh
-```
-
-Install the Oh My Zsh plugins and powerlevel10k theme:
-
-```bash
-./omarchy_scripts/install-omz-plugins.sh
-```
-
-Symlink the managed configs with GNU stow (hypr, ncspot, tmux, wezterm, yazi, zsh, p10k):
-
-```bash
-sudo pacman -S stow
-./omarchy_scripts/stow-configs.sh
-```
-
-Wire up the configs the scripts don't cover:
-
-```bash
-# mise
-mkdir -p ~/.config/mise
-ln -sf ~/dotfiles_omarchy_desktop/mise/.config/mise/config.toml ~/.config/mise/config.toml
-
-# ghostty
-mkdir -p ~/.config/ghostty
-cp ~/dotfiles_omarchy_desktop/ghostty/.config/config ~/.config/ghostty/config
-
-# opencode
-mkdir -p ~/.config/opencode
-cp ~/dotfiles_omarchy_desktop/opencode/.config/opencode.json ~/.config/opencode/opencode.json
-cp -r ~/dotfiles_omarchy_desktop/opencode/.config/skills ~/.config/opencode/skills
-
-# claude skills
-mkdir -p ~/.claude/skills
-ln -sf ~/dotfiles_omarchy_desktop/.claude/skills/fullstack-static-scaffold ~/.claude/skills/fullstack-static-scaffold
-```
+Choose the appropriate dotfiles repository for the client, review its
+dependencies and installation instructions, and preserve existing configuration
+before applying it. Install distribution packages with apt or dnf as appropriate.
 
 Install tmux plugins (TPM) by starting tmux and pressing `prefix + I`.
 

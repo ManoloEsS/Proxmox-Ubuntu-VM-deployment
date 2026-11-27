@@ -1,0 +1,48 @@
+- name: Bootstrap dependencies before deployment
+  hosts: ubuntu_servers
+  become: true
+  gather_facts: false
+  vars_prompt:
+    - name: ansible_become_password
+      prompt: Sudo password for the Ubuntu server
+      private: true
+
+  tasks:
+    - name: Verify cloud-init has finished
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      check_mode: false
+    
+    - name: Refresh apt metadata
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Upgrade installed packages
+      ansible.builtin.apt:
+        upgrade: safe
+
+    - name: Ensure essential packages are installed
+      ansible.builtin.apt:
+        pkg:
+          - qemu-guest-agent
+          - python3-apt
+          - ca-certificates
+          - curl
+          - git
+
+    - name: Ensure QEMU guest agent is running
+      ansible.builtin.systemd_service:
+        name: qemu-guest-agent
+        state: started
+
+    - name: Check if reboot is needed
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+
+    - name: Report reboot status
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'A reboot is required. Please reboot the VM when convenient.'
+             if reboot_required.stat.exists
+             else 'Ubuntu has not reported that a reboot is required.' }}

@@ -1,0 +1,3 @@
+[tools]
+ansible = { version = "15.0.0", expose = ["ansible-core"] }
+uv = "latest"

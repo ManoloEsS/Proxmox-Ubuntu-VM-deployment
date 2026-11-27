@@ -32,7 +32,7 @@ flowchart TD
 | RAM | 24 GB installed; 23.41 GiB reported usable before reinstall |
 | GPU | AMD Radeon RX 570; retain initially because the CPU lacks integrated graphics |
 | Network | Realtek Ethernet (`nic0`, r8169); Wi-Fi `wlp39s0` unused |
-| Previous OS | Omarchy Linux, encrypted Btrfs on Lexar SSD |
+| Previous OS | Linux, encrypted Btrfs on Lexar SSD |
 
 ### Physical disks and storage decisions
 
@@ -46,7 +46,7 @@ Device letters can change. Always identify disks by model, capacity and serial b
 
 ### Hardware discovery commands
 
-Run on the original Linux installation or Proxmox as appropriate. The `pacman` command applies only to Arch/Omarchy, not Proxmox.
+Run on the original Linux installation or Proxmox as appropriate.
 
 ```bash
 lsblk
@@ -67,8 +67,7 @@ lspci | grep -i ethernet
 - `ip -br link` and `lspci` identify network interfaces and Ethernet hardware.
 
 ```bash
-# Omarchy only, if smartmontools is absent
-sudo pacman -S smartmontools
+# Install smartmontools if absent: apt on Ubuntu/Proxmox, dnf on Fedora
 # On Proxmox, run as root; omit sudo if necessary
 smartctl -H -A /dev/sda
 smartctl -H -A /dev/sdb
@@ -101,7 +100,7 @@ SVM is generally under Overclocking → CPU Features on this MSI BIOS. Save with
 ### Installation decisions
 
 1. Boot the graphical Proxmox installer.
-2. Select only the Lexar 256 GB SSD, using default ext4/LVM storage. This replaces Omarchy on that disk.
+2. Select only the Lexar 256 GB SSD, using default ext4/LVM storage. This replaces the previous OS on that disk.
 3. Configure the root password and management networking.
 4. Use the Ethernet interface, not Wi-Fi.
 
@@ -198,7 +197,9 @@ Match the last octet of a VM's LAN IP address to its Proxmox VM ID. For example,
 
 This is an addressing plan, not a verified router DHCP configuration. Existing devices do not yet conform to it. Reserve or exclude static addresses as supported by the router and avoid conflicts with DHCP leases. Some routers require reservations to be inside their DHCP pool.
 
-### Current versus target addresses
+### Previously recorded versus target addresses
+
+This table is historical: Ubuntu now uses `.100`, reserved for its virtual MAC. The previous occupant's new address has not been recorded.
 
 | Device | ID | Current observed IP | Target IP | MAC |
 |---|---:|---|---|---|
@@ -237,329 +238,6 @@ ip route
 
 These show IP addresses and the routing table. The previously observed `tap100i0` is the virtual NIC on the Proxmox side for VM 100.
 
-## 6. Ubuntu Server creation: reusable cloud-init template
-
-This section records the command sequence used to create the observed template and VM. Individual historical command execution was not logged, but both resulting configurations were supplied and match the sequence. Do not rerun creation commands for existing VM IDs.
-
-### 6.1 Download the cloud image (Proxmox shell)
-
-```bash
-mkdir -p /root/cloud-images
-cd /root/cloud-images
-wget https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img
-```
-
-`mkdir -p` creates the image directory if needed. `cd` enters it. `wget` downloads Canonical's preinstalled Ubuntu 24.04 LTS AMD64 cloud image, rather than a bootable installation ISO. For future downloads, verify the image against Canonical's published checksums/signatures. The exact image build/checksum used here was not recorded.
-
-### 6.2 Create the template VM
-
-```bash
-qm create 9000 \
-  --name ubuntu-2404-template \
-  --memory 2048 \
-  --cores 2 \
-  --cpu host \
-  --net0 virtio,bridge=vmbr0 \
-  --scsihw virtio-scsi-pci
-```
-
-| Option | Meaning |
-|---|---|
-| `qm create 9000` | Create VM with unique ID 9000 |
-| `--name` | Human-readable VM name |
-| `--memory 2048` | 2 GiB RAM |
-| `--cores 2` | Two virtual CPU cores |
-| `--cpu host` | Expose host CPU features; may constrain future migration to different CPUs |
-| `--net0 virtio,bridge=vmbr0` | Paravirtual network adapter connected to LAN bridge |
-| `--scsihw virtio-scsi-pci` | Paravirtual SCSI controller |
-
-### 6.3 Import the Ubuntu disk
-
-```bash
-qm set 9000 \
-  --scsi0 vm-storage:0,import-from=/root/cloud-images/ubuntu-24.04-server-cloudimg-amd64.img,discard=on,ssd=1
-```
-
-Imports the cloud image into `vm-storage` and attaches it as SCSI disk 0. `discard=on` permits guest discard/TRIM requests to reclaim thin-provisioned storage when supported; `ssd=1` presents the disk as non-rotational.
-
-### 6.4 Configure cloud-init, boot and console
-
-```bash
-qm set 9000 --ide2 vm-storage:cloudinit
-qm set 9000 --boot order=scsi0
-qm set 9000 --serial0 socket --vga serial0
-qm set 9000 --agent enabled=1
-qm set 9000 --ipconfig0 ip=dhcp
-```
-
-- `ide2`: creates the cloud-init configuration drive (metadata, user data and network settings).
-- `boot`: selects the imported Ubuntu disk as boot device.
-- `serial0` / `vga`: configure a serial console suitable for cloud images.
-- `agent`: enables Proxmox's guest-agent integration; it does not install the guest package.
-- `ipconfig0`: requests DHCP for the first virtual interface.
-
-### 6.5 Convert to template
-
-```bash
-qm template 9000
-```
-
-Converts VM 9000 into a reusable template. It should remain stopped and unbooted so each clone can perform fresh first-boot initialization. The observed template has a 3.5 GiB base disk, 2 GiB RAM and `template: 1`.
-
-### 6.6 Clone Ubuntu Server (VM 100)
-
-```bash
-qm clone 9000 100 \
-  --name ubuntu-server \
-  --full 1 \
-  --storage vm-storage
-qm set 100 --memory 6144 --cores 2
-qm resize 100 scsi0 80G
-```
-
-`qm clone` creates a new VM from the template; `--full 1` creates an independent disk copy. `qm set` allocates 6 GiB RAM and two vCPUs. `qm resize` expands the virtual disk to 80 GiB; verify filesystem expansion inside Ubuntu with `lsblk` and `df -h /` after boot.
-
-### 6.7 Configure SSH and cloud-init
-
-On the main PC:
-
-```bash
-ls -la ~/.ssh/
-cat ~/.ssh/id_ed25519.pub
-# Only if an appropriate key does not already exist:
-ssh-keygen -t ed25519
-```
-
-The public key is installed in Ubuntu via cloud-init. Keep the private key on the main PC; protect it with a passphrase and SSH agent where practical. Never overwrite an existing key accidentally.
-
-In Proxmox: **VM 100 → Cloud-Init**:
-
-| Setting | Configured value |
-|---|---|
-| User | `manoloess` |
-| Password | Configured; not recorded here |
-| SSH public key | Ed25519 key configured; key material omitted |
-| DNS domain | `home.arpa` |
-| DNS server | `192.168.1.1` |
-| IP config | DHCP |
-| Upgrade packages | Previously recommended; actual setting not verified |
-
-Regenerate Image before first boot, then start the VM using the web interface (or `qm start 100` for a stopped VM). Cloud-init applies initial settings inside the guest. Changing first-boot user/key settings after initialization may require additional guest-side configuration.
-
-### 6.8 Verify the created VM and template
-
-```bash
-qm list
-qm config 100
-qm config 9000
-```
-
-`qm list` displays VM status and resource allocation; `qm config` displays persistent VM configuration. Recorded state:
-
-| VM ID | Name | Status | Memory | Boot disk |
-|---|---|---|---:|---:|
-| 100 | ubuntu-server | running | 6144 MiB | 80 GiB |
-| 9000 | ubuntu-2404-template | stopped/template | 2048 MiB | 3.5 GiB |
-
-Relevant verified VM 100 configuration (password, key material and generated identifiers omitted):
-
-```yaml
-agent: enabled=1
-boot: order=scsi0
-ciuser: manoloess
-cores: 2
-cpu: host
-ide2: vm-storage:vm-100-cloudinit,media=cdrom,size=4M
-ipconfig0: ip=dhcp
-memory: 6144
-name: ubuntu-server
-nameserver: 192.168.1.1
-net0: virtio=BC:24:11:89:F2:38,bridge=vmbr0
-scsi0: vm-storage:vm-100-disk-0,discard=on,size=80G,ssd=1
-scsihw: virtio-scsi-pci
-searchdomain: home.arpa
-serial0: socket
-vga: serial0
-```
-
-Ubuntu was observed in the router at `.39`, confirming LAN presence. SSH authentication, cloud-init completion, filesystem expansion and the guest agent are not yet verified.
-
-## 7. Connecting from the main PC
-
-Once the reservation is applied and `.100` is confirmed to belong to Ubuntu:
-
-```bash
-ssh root@192.168.1.23
-ssh manoloess@192.168.1.100
-```
-
-The first connects to Proxmox; the second directly to Ubuntu. Until the migration is complete, use Ubuntu's observed address `.39` instead. Verify SSH host fingerprints on first connection (from the corresponding trusted console, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`). An old host key associated with `.100` may trigger a warning after the address is reassigned; verify the new fingerprint before removing any stale known_hosts entry.
-
-Optional main PC SSH configuration (`~/.ssh/config`), after migration:
-
-```sshconfig
-Host pve
-    HostName 192.168.1.23
-    User root
-
-Host ubuntu-server
-    HostName 192.168.1.100
-    User manoloess
-```
-
-Then connect using `ssh ubuntu-server` or `ssh pve`. This is a proposed convenience, not an existing configuration.
-
-Inside Ubuntu, verify initial provisioning:
-
-```bash
-cloud-init status --wait
-python3 --version
-lsblk
-df -h /
-sudo whoami
-```
-
-These confirm cloud-init completion, Python availability, disk/filesystem sizing and sudo privileges. Expected sudo output: `root`.
-
-## 8. Ansible configuration management
-
-Ansible runs on the main PC (control node), not the Ubuntu guest. The guest needs network connectivity, SSH authentication, a compatible Python interpreter and appropriate sudo access. Cloud-init handles the initial user, keys and network.
-
-### 8.1 Test connectivity
-
-On the main PC:
-
-```bash
-ansible --version
-# Arch/Omarchy only, if not installed:
-sudo pacman -S ansible
-ansible all -i '192.168.1.100,' -u manoloess -m ansible.builtin.ping
-ansible all -i '192.168.1.100,' -u manoloess -b -K -m ansible.builtin.command -a 'whoami'
-```
-
-The trailing comma makes the inline inventory a host list. Ansible ping validates SSH and Python execution, not ICMP. `-b` enables privilege escalation; `-K` requests the sudo password (may be unnecessary for passwordless cloud-image sudo). Expected results: `pong` and `root`. Use `.39` until the address change is verified.
-
-### 8.2 Proposed repository structure
-
-```text
-homelab/
-├── infrastructure/proxmox/     # Future OpenTofu configuration
-├── cloud-init/                 # Initial provisioning definitions
-├── ansible/
-│   ├── ansible.cfg
-│   ├── requirements.yml
-│   ├── inventories/homelab/
-│   │   ├── hosts.yaml
-│   │   ├── group_vars/
-│   │   └── host_vars/
-│   ├── playbooks/
-│   │   ├── bootstrap.yaml
-│   │   └── site.yaml
-│   └── roles/                  # common, users, ssh, security, docker, monitoring, backups
-├── services/                   # Compose files and application configuration
-├── docs/
-│   └── homelab-runbook.md
-├── .gitignore
-└── README.md
-```
-
-`ansible/inventories/homelab/hosts.yaml` (target address, not yet verified):
-
-```yaml
----
-all:
-  children:
-    hypervisors:
-      hosts:
-        pve:
-          ansible_host: 192.168.1.23
-          ansible_user: root
-    ubuntu_servers:
-      hosts:
-        ubuntu-server:
-          ansible_host: 192.168.1.100
-          ansible_user: manoloess
-          ansible_python_interpreter: /usr/bin/python3
-```
-
-`ansible/ansible.cfg`:
-
-```ini
-[defaults]
-inventory = inventories/homelab/hosts.yaml
-roles_path = roles
-host_key_checking = True
-retry_files_enabled = False
-
-[privilege_escalation]
-become_method = sudo
-become_user = root
-```
-
-Keep hypervisor and guest groups separate. Target `ubuntu_servers`, not `all`, for Ubuntu-specific playbooks.
-
-### 8.3 Initial bootstrap playbook (proposed, not executed)
-
-`ansible/playbooks/bootstrap.yaml`:
-
-```yaml
----
-- name: Bootstrap Ubuntu Server
-  hosts: ubuntu_servers
-  become: true
-  gather_facts: false
-  tasks:
-    - name: Ensure Python is installed
-      ansible.builtin.raw: |
-        if command -v python3 >/dev/null 2>&1; then
-          echo PYTHON_PRESENT
-        else
-          apt-get update &&
-          apt-get install -y python3 python3-apt &&
-          echo PYTHON_INSTALLED
-        fi
-      register: python_bootstrap
-      changed_when: "'PYTHON_INSTALLED' in python_bootstrap.stdout"
-
-    - name: Gather facts
-      ansible.builtin.setup:
-
-    - name: Install essential packages and guest agent
-      ansible.builtin.apt:
-        name:
-          - python3
-          - python3-apt
-          - sudo
-          - curl
-          - git
-          - ca-certificates
-          - qemu-guest-agent
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
-
-    - name: Enable and start QEMU guest agent
-      ansible.builtin.systemd_service:
-        name: qemu-guest-agent
-        enabled: true
-        state: started
-```
-
-`raw` works without remote Python; normal Ansible modules generally require it. The Ubuntu cloud image should already have Python. The guest agent enables IP reporting and guest integration in Proxmox. Wait for cloud-init package operations to finish before running the playbook.
-
-From `homelab/ansible/`:
-
-```bash
-ansible ubuntu_servers -m ansible.builtin.ping
-ansible-playbook playbooks/bootstrap.yaml -K
-ansible-playbook playbooks/site.yaml -K --check --diff
-ansible-playbook playbooks/site.yaml -K
-```
-
-The site playbook and roles need to be implemented first; these commands are the planned workflow. Check mode is not fully supported by every module; avoid exposing secrets in diff output. Rerun deployments to verify idempotency. Keep networking, SSH and firewall changes staged to avoid locking yourself out.
-
-Future roles can manage packages, users, sudo, SSH hardening, firewall, updates, Docker/Compose, systemd services, monitoring and backups. Keep secrets out of Git; use Ansible Vault or a dedicated secrets manager.
-
 ## 9. Future capacity and maintenance
 
 | Guest | Proposed ID | vCPU | RAM | Disk |
@@ -581,34 +259,6 @@ The 1 TB disk is preserved; do not use it for a new backup filesystem. Arrange a
 ### Future infrastructure as code
 
 OpenTofu can provision VMs through a suitably restricted Proxmox API token; cloud-init supplies initial access and Ansible configures the guest. Keep state files and credentials protected. The eventual workflow is `tofu apply` followed by `ansible-playbook playbooks/site.yaml`, once those definitions exist. Neither command is currently a complete deployment workflow.
-
-## 10. Deployment checklist
-
-- [x] Select physical hardware and Proxmox architecture.
-- [x] Prepare BIOS and install Proxmox on Lexar SSD (reported complete).
-- [x] Establish management network at 192.168.1.23.
-- [x] Configure free repositories (user proceeded to storage; exact final repository/update output not supplied).
-- [x] Create SSD-backed `vm-storage` and verify active pools.
-- [x] Preserve encrypted 1 TB HDD; defer backup storage.
-- [x] Create Ubuntu 24.04 template 9000 and full clone VM 100.
-- [x] Configure cloud-init user, SSH public key and DHCP.
-- [x] Start VM; initially observed at 192.168.1.39 and now at 192.168.1.100.
-- [ ] Verify SA510 firmware and full SMART health.
-- [x] Assign 192.168.1.100 to Ubuntu; the user reports that the router reserves it for the VM's MAC address.
-- [ ] Verify that Proxmox .23 is reserved or excluded from the router's DHCP allocation.
-- [x] Verify SSH from the main PC, cloud-init completion, Python, disk expansion and sudo.
-- [x] Test Ansible ping and Ansible sudo access from the main PC.
-- [ ] Implement and run the bootstrap playbook.
-- [ ] Confirm QEMU guest agent works (`qm agent 100 ping` on Proxmox).
-- [ ] Decide whether Ubuntu should start automatically with host (`qm set 100 --onboot 1` if desired).
-- [ ] Implement application/security roles and validate idempotency.
-- [ ] Configure independent backups and test restoration.
-- [ ] Introduce OpenTofu provisioning and version-control the infrastructure.
-
-Latest verification: cloud-init reported `done`, Python 3.12.3 is available,
-and the root filesystem has 77 GiB total with 75 GiB available on the 80 GiB
-virtual disk. Ansible returned `pong`, and its sudo test returned `root`.
-The previous .100 occupant's new address has not been recorded.
 
 ## References
 

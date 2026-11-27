@@ -574,10 +574,10 @@ Ubuntu or Debian:
 sudo apt install cifs-utils
 ```
 
-Arch Linux:
+Fedora:
 
 ```bash
-sudo pacman -S cifs-utils
+sudo dnf install cifs-utils
 ```
 
 Create a mount point:

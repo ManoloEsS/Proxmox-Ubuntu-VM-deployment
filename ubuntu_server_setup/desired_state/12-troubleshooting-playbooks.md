@@ -1304,4 +1304,4 @@ This module is complete when:
 - Incident records can be completed without exposing secrets.
 - Sanitized troubleshooting evidence has been captured.
 
-Next: [Optional Home-Lab Extensions](13-optional-home-lab-extensions.md)
+Optional home-lab extensions are discussed in the project overview; a separate extensions document has not yet been created.

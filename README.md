@@ -72,25 +72,28 @@ device IDs, or other sensitive infrastructure details.
 
 ## Documentation Path
 
+- [Proxmox setup and maintenance](proxmox/proxmox.md)
+- [Ubuntu VM provisioning and initial access](ubuntu_server_setup/vm-provisioning.md)
+- [Ubuntu Ansible setup plan](ubuntu_server_setup/ansible-setup.md)
+- [Legacy N9 server guide](ubuntu_server_setup/n9-server-guide.md) (historical; review assumptions before use)
+
 Read the core modules in this order:
 
-1. [Project Overview](docs/00-project-overview.md)
-2. [Architecture and Network Plan](docs/01-architecture-and-network-plan.md)
-3. [Ubuntu Server Installation](docs/02-install-ubuntu-server.md)
-4. [Linux Baseline, Access, and Firewall](docs/03-linux-baseline-access-and-firewall.md)
-5. [Networking, DNS, and Router Configuration](docs/04-networking-dns-and-router.md)
-6. [SSH and Tailscale](docs/05-ssh-and-tailscale.md)
-7. [Docker Host](docs/06-docker-host.md)
-8. [Samba File Service](docs/07-samba-file-service.md)
-9. [Gitea Git Service](docs/08-gitea-git-service.md)
-10. [Pi-hole DNS Service](docs/09-pihole-dns-service.md)
-11. [Validation and Acceptance Tests](docs/10-validation-and-acceptance-tests.md)
-12. [Operations, Backups, and Recovery](docs/11-operations-backups-and-recovery.md)
-13. [Troubleshooting Playbooks](docs/12-troubleshooting-playbooks.md)
+1. [Project Overview](ubuntu_server_setup/desired_state/00-project-overview.md)
+2. [Architecture and Network Plan](ubuntu_server_setup/desired_state/01-architecture-and-network-plan.md)
+3. [Ubuntu Server Installation](ubuntu_server_setup/desired_state/02-install-ubuntu-server.md)
+4. [Linux Baseline, Access, and Firewall](ubuntu_server_setup/desired_state/03-linux-baseline-access-and-firewall.md)
+5. [Networking, DNS, and Router Configuration](ubuntu_server_setup/desired_state/04-networking-dns-and-router.md)
+6. [SSH and Tailscale](ubuntu_server_setup/desired_state/05-ssh-and-tailscale.md)
+7. [Docker Host](ubuntu_server_setup/desired_state/06-docker-host.md)
+8. [Samba File Service](ubuntu_server_setup/desired_state/07-samba-file-service.md)
+9. [Gitea Git Service](ubuntu_server_setup/desired_state/08-gitea-git-service.md)
+10. [Pi-hole DNS Service](ubuntu_server_setup/desired_state/09-pihole-dns-service.md)
+11. [Validation and Acceptance Tests](ubuntu_server_setup/desired_state/10-validation-and-acceptance-tests.md)
+12. [Operations, Backups, and Recovery](ubuntu_server_setup/desired_state/11-operations-backups-and-recovery.md)
+13. [Troubleshooting Playbooks](ubuntu_server_setup/desired_state/12-troubleshooting-playbooks.md)
 
-Optional home-lab extensions are documented separately:
-
-- [Optional Home-Lab Extensions](docs/13-optional-home-lab-extensions.md)
+Optional home-lab extensions are discussed in the project overview; a separate extensions document has not yet been created.
 
 ## Evidence Approach
 
