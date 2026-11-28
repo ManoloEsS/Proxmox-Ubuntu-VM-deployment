@@ -73,6 +73,7 @@ device IDs, or other sensitive infrastructure details.
 ## Documentation Path
 
 - [Proxmox setup and maintenance](proxmox/proxmox.md)
+- [Proxmox backup setup](proxmox/backup_setup.md)
 - [Ubuntu VM provisioning and initial access](ubuntu_server_setup/vm-provisioning.md)
 - [Ubuntu Ansible setup plan](ubuntu_server_setup/ansible-setup.md)
 - [Legacy N9 server guide](ubuntu_server_setup/n9-server-guide.md) (historical; review assumptions before use)

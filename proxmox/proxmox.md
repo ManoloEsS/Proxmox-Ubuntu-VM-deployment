@@ -10,7 +10,7 @@
 - Use a reusable Ubuntu cloud image template, cloud-init for initial provisioning, and Ansible from the main PC for OS and application configuration.
 - Introduce OpenTofu later for automated VM provisioning through the Proxmox API. It is not required for the current setup.
 - Use a bridged LAN connection (`vmbr0`), so guests have independent MAC and IP addresses.
-- Keep the existing encrypted 1 TB HDD intact. Do not initialize, wipe or format it.
+- Use the 1 TB HDD as unencrypted Proxmox backup storage, separate from the VM SSDs.
 - Prefer SSD-backed LVM-thin for VM disks, snapshots and cloning. Snapshots are not independent backups.
 
 ```mermaid
@@ -40,9 +40,9 @@ flowchart TD
 |---|---|---:|---|
 | `/dev/sda` | Lexar 256GB SSD | 238.5 GiB | Proxmox OS, ISO images, secondary VM storage |
 | `/dev/sdc` | WD Blue SA510 2.5 500GB SATA SSD | 465.8 GiB | Primary VM storage, `vm-storage` (LVM-thin) |
-| `/dev/sdb` | WDC WD10EZEX-07WN4A0 SATA HDD | 931.5 GiB | Existing encrypted personal data; preserved and not added to Proxmox storage |
+| `/dev/sdb` | WDC WD10EZEX-07WN4A0 SATA HDD | 931.5 GiB | Unencrypted ext4 backup storage, `backup-hdd` |
 
-Device letters can change. Always identify disks by model, capacity and serial before any destructive operation. The 1 TB disk is not a backup destination at present. There is no configured independent VM backup destination yet.
+Device letters can change. Always identify disks by model, capacity and serial before any destructive operation. The backup HDD is a separate physical disk but is installed in the same host; an off-host backup is still needed for protection against host-wide loss.
 
 ### Hardware discovery commands
 
@@ -141,7 +141,7 @@ For the 500 GB SSD, the following GUI procedure was completed:
 3. Node → Disks → LVM-Thin → Create: Thinpool.
 4. Select the 500 GB SSD, name it `vm-storage`, enable Add Storage, and create.
 
-**Do not repeat the wipe procedure on an already configured pool. Never wipe the 1 TB HDD.**
+**Do not repeat the wipe procedure on an already configured pool or backup disk.**
 
 Verification on Proxmox:
 
@@ -150,7 +150,7 @@ pvesm status
 ip -br addr
 ```
 
-Recorded storage output:
+Recorded storage output from the initial SSD setup, before the backup HDD was added:
 
 | Storage | Type | Total (KiB) | Used (KiB) | Status |
 |---|---|---:|---:|---|
@@ -160,16 +160,13 @@ Recorded storage output:
 
 `vm-storage` has about 451.66 GiB capacity. LVM-thin allocates physical space as guests write data; monitor data and metadata capacity and leave headroom for snapshots. Virtual disk sizes are not necessarily physical usage.
 
-### Preserved encrypted HDD
+### Backup HDD
 
-The HDD was identified as a LUKS encrypted device and is not part of a Proxmox storage pool. Leave unmounted until needed. Optional non-destructive inspection:
-
-```bash
-lsblk -f
-cryptsetup luksDump /dev/sdb
-```
-
-Confirm the device identity first. Unlocking or passing the HDD through to Ubuntu can be considered later, after verifying the encryption credentials, filesystem and backups. Do not allow host and guest to mount the same writable filesystem simultaneously. Raw disk passthrough data needs a separate backup strategy.
+The 1 TB WDC HDD was repurposed as unencrypted ext4 directory storage named
+`backup-hdd`, mounted at `/mnt/pve/backup-hdd`. It is dedicated to Proxmox
+backups, not VM disks. Selected files from its former encrypted filesystem were
+copied to N9 before the disk was wiped. See [Backup setup](backup_setup.md) for
+the schedule, retention, verification and limitations.
 
 ## 5. Homelab networking and addressing
 
@@ -252,9 +249,12 @@ These show IP addresses and the routing table. The previously observed `tap100i0
 
 Reserve approximately 3 GiB for Proxmox. Running all proposed guests would reserve approximately 17 GiB including the host, leaving about 6.41 GiB of the originally reported usable RAM before further overhead. CPU cores are shared; the four-thread CPU is likely to become the first compute bottleneck. Start with the main VM and add guests as needed.
 
-### Backup plan (deferred)
+### Backup plan
 
-The 1 TB disk is preserved; do not use it for a new backup filesystem. Arrange a separate external drive, NAS or backup server. When a destination is available, configure Datacenter → Backup with snapshot mode, ZSTD compression and retention based on actual capacity (initial proposal: 7 daily, 4 weekly, 2 monthly). Test restores. Back up persistent data and secrets separately where necessary.
+VM 100 is backed up to the 1 TB `backup-hdd` on Monday and Thursday, with
+retention set to keep the last two backups. A manual backup and initial restore
+test have been performed. Arrange an additional off-host copy and continue
+testing restores as services and data are added. See [Backup setup](backup_setup.md).
 
 ### Future infrastructure as code
 
