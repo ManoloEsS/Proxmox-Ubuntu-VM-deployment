@@ -178,6 +178,41 @@ In Proxmox: **VM 100 → Cloud-Init**:
 
 Regenerate Image before first boot, then start the VM using the web interface (or `qm start 100` for a stopped VM). Cloud-init applies initial settings inside the guest. Changing first-boot user/key settings after initialization may require additional guest-side configuration.
 
+### Future Linux VMs: password-required sudo
+
+Proxmox's generated cloud-init configuration for VM 100 granted `manoloess`
+passwordless sudo. A later sudoers rule was added inside VM 100 to require a
+password; a fresh non-interactive sudo test confirmed that a password is
+required. Interactive sudo with the account password still needs confirmation.
+This guest-side change does not alter template 9000 or future clones.
+
+For future Linux VMs, require interactive administrative users to authenticate
+for sudo. Passwordless exceptions require an explicit, documented decision.
+Configure and verify this manually immediately after creating each VM, before
+running Ansible or deploying services:
+
+1. Create the VM with a named administrative user, SSH public key and a usable
+   account password. Future Ubuntu VMs will use `manoloess` and the existing
+   main PC public key; password choice and secure storage are separate decisions.
+2. Confirm SSH and Proxmox console access. Keep a working session open as a
+   recovery path and verify that the account password is known.
+3. Inspect the effective sudo policy and relevant sudoers files; do not assume
+   the image requires a password. If needed, make a validated sudoers change
+   that requires authentication without removing the user's intended access.
+4. From a fresh session, confirm non-interactive sudo fails. Separately, verify
+   interactive sudo prompts for the account password and succeeds.
+5. Proceed with bootstrap only after both checks pass. SSH password login is a
+   separate policy choice and need not be enabled for password-required sudo.
+
+Some cloud images grant passwordless sudo at first boot. Keep the new VM on a
+trusted network and perform this check immediately; this manual approach does
+not prevent that initial exposure. Do not publish passwords, hashes or private
+keys. Other guest operating systems need equivalent administrative-access
+policies appropriate to their access mechanisms.
+
+Proxmox's `local` storage has been enabled for Snippets, but custom cloud-init
+user data is not required by this manual process.
+
 ### 6.8 Verify the created VM and template
 
 ```bash
@@ -214,7 +249,9 @@ serial0: socket
 vga: serial0
 ```
 
-Ubuntu was initially observed in the router at `.39`. The VM now uses reserved address `.100`; SSH, cloud-init, Python, filesystem expansion and sudo have been verified. Guest-agent functionality remains unverified.
+Ubuntu was initially observed in the router at `.39`. The VM now uses reserved
+address `.100`; SSH, cloud-init, Python, filesystem expansion and initial sudo
+access were verified. Proxmox guest-agent communication was also verified.
 
 ## 7. Connecting from the main PC
 

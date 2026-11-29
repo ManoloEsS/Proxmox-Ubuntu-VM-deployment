@@ -1,0 +1,63 @@
+- name: Inspect existing firewall configuration
+  hosts: ubuntu_servers
+  become: true
+  gather_facts: false
+  vars_prompt:
+    - name: ansible_become_password
+      prompt: Sudo password for the Ubuntu server
+      private: true
+
+  tasks:
+    - name: Check whether UFW is available
+      ansible.builtin.shell: command -v ufw
+      register: ufw_binary
+      changed_when: false
+      failed_when: ufw_binary.rc not in [0, 1]
+      check_mode: false
+
+    - name: Inspect UFW status and rules
+      ansible.builtin.command:
+        argv:
+          - ufw
+          - status
+          - verbose
+      register: ufw_status
+      changed_when: false
+      check_mode: false
+      when: ufw_binary.rc == 0
+
+    - name: Report UFW inspection
+      ansible.builtin.debug:
+        msg: "{{ ufw_status.stdout if ufw_binary.rc == 0 else 'UFW is not installed or not in PATH.' }}"
+
+    - name: Gather service states
+      ansible.builtin.service_facts:
+
+    - name: Report firewalld state
+      ansible.builtin.debug:
+        msg: >-
+          {{ ansible_facts.services['firewalld.service'].state
+             if 'firewalld.service' in ansible_facts.services
+             else 'firewalld.service not found' }}
+
+    - name: Check whether nft is available
+      ansible.builtin.shell: command -v nft
+      register: nft_binary
+      changed_when: false
+      failed_when: nft_binary.rc not in [0, 1]
+      check_mode: false
+
+    - name: Inspect nftables rules
+      ansible.builtin.command:
+        argv:
+          - nft
+          - list
+          - ruleset
+      register: nft_rules
+      changed_when: false
+      check_mode: false
+      when: nft_binary.rc == 0
+
+    - name: Report nftables rules
+      ansible.builtin.debug:
+        msg: "{{ nft_rules.stdout_lines if nft_binary.rc == 0 else 'nft is not installed or not in PATH.' }}"

@@ -1,8 +1,0 @@
-# Use --ask-become-pass when privilege escalation requires a password.
-- name: Server deployment play
-  hosts:
-  tasks:
-    - name: 
-
-
-

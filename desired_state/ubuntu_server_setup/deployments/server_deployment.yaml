@@ -1,0 +1,97 @@
+- name: Server deployment play
+  hosts: ubuntu_servers
+  become: true
+  gather_facts: false
+  vars_prompt:
+    - name: ansible_become_password
+      prompt: Sudo password for the Ubuntu server
+      private: true
+
+  tasks:
+    - name: Setup firewall
+      block:
+        - name: Ensure ufw is installed
+          ansible.builtin.apt:
+            pkg: ufw
+
+        - name: Allow LAN SSH
+          community.general.ufw:
+            rule: allow
+            proto: tcp
+            src: 192.168.1.0/24
+            port: '22'
+
+        - name: Allow Tailscale SSH
+          community.general.ufw:
+            rule: allow
+            direction: in
+            interface: tailscale0
+            proto: tcp
+            port: '22'
+
+        - name: Set default incoming and outgoing policies
+          block:
+            - name: Deny incoming traffic by default
+              community.general.ufw:
+                direction: incoming
+                policy: deny
+
+            - name: Allow outgoing traffic by default
+              community.general.ufw:
+                direction: outgoing
+                policy: allow
+
+        - name: Check current UFW status
+          ansible.builtin.command: ufw status
+          register: ufw_current_status
+          changed_when: false
+          check_mode: false
+
+        - name: Enable UFW if inactive
+          community.general.ufw:
+            state: enabled
+          when: "'Status: active' not in ufw_current_status.stdout"
+
+        - name: Inspect active UFW policy
+          ansible.builtin.command: ufw status verbose
+          register: ufw_final_status
+          changed_when: false
+          check_mode: false
+          when: not ansible_check_mode
+
+        - name: Report active UFW policy
+          ansible.builtin.debug:
+            msg: "{{ ufw_final_status.stdout_lines }}"
+          when: not ansible_check_mode
+
+        - name: Remind administrator to verify access
+          ansible.builtin.debug:
+            msg: >-
+              Test new LAN and Tailscale SSH connections and inspect the
+              effective firewall rules. Keep Proxmox console access available.
+          when: not ansible_check_mode
+
+    - name: Configure container storage
+      ansible.builtin.debug:
+        msg: "Container storage is not implemented."
+      tags: [never]
+
+    - name: Install docker and docker compose
+      ansible.builtin.debug:
+        msg: "Docker deployment is not implemented."
+      tags: [never]
+
+    - name: Setup Samba
+      ansible.builtin.debug:
+        msg: "Samba deployment is not implemented."
+      tags: [never]
+
+    - name: Setup Gitea container
+      ansible.builtin.debug:
+        msg: "Gitea deployment is not implemented."
+      tags: [never]
+
+    - name: Setup Pi-hole container
+      ansible.builtin.debug:
+        msg: "Pi-hole deployment is not implemented."
+      tags: [never]

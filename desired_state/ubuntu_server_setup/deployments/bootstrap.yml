@@ -1,0 +1,140 @@
+- name: Bootstrap dependencies before deployment
+  hosts: ubuntu_servers
+  become: true
+  gather_facts: false
+  vars_prompt:
+    - name: ansible_become_password
+      prompt: Sudo password for the Ubuntu server
+      private: true
+
+  tasks:
+    - name: Verify cloud-init has finished
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      check_mode: false
+
+    - name: Check whether the Tailscale repository file exists
+      ansible.builtin.stat:
+        path: /etc/apt/sources.list.d/tailscale.list
+      register: tailscale_repository
+
+    - name: Setup tailscale repository
+      block:
+        - name: Ensure keyring directory exists
+          ansible.builtin.file:
+            path: /usr/share/keyrings
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'        
+
+        - name: Download Tailscale's GPG key
+          ansible.builtin.get_url:
+            url: https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg
+            dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+            owner: root
+            group: root
+            mode: '0644'
+
+        - name: Add the tailscale repository
+          ansible.builtin.get_url:
+            url: https://pkgs.tailscale.com/stable/ubuntu/noble.tailscale-keyring.list
+            dest: /etc/apt/sources.list.d/tailscale.list
+            owner: root
+            group: root
+            mode: '0644'
+
+    - name: Refresh apt metadata
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Upgrade installed packages
+      ansible.builtin.apt:
+        upgrade: safe
+
+    - name: Ensure essential packages are installed
+      ansible.builtin.apt:
+        pkg:
+          - qemu-guest-agent
+          - python3-apt
+          - ca-certificates
+          - curl
+          - git
+
+    - name: Ensure QEMU guest agent is running
+      ansible.builtin.systemd_service:
+        name: qemu-guest-agent
+        state: started
+
+    - name: Ensure tailscale is installed
+      ansible.builtin.apt:
+        pkg: tailscale
+      when: not ansible_check_mode or tailscale_repository.stat.exists
+
+    - name: Report skipped Tailscale package preview
+      ansible.builtin.debug:
+        msg: "Tailscale package installation cannot be previewed until its repository is configured."
+      when: ansible_check_mode and not tailscale_repository.stat.exists
+
+    - name: Start tailscale and set tailscale ssh
+      block:
+        - name: Enable tailscale 
+          ansible.builtin.systemd_service:
+            name: tailscaled.service
+            state: started
+            enabled: true
+
+        - name: Report Tailscale SSH requirements
+          ansible.builtin.debug:
+            msg: "Tailscale SSH requires this device to be authenticated and allowed by your tailnet policy. Enabling it can interrupt SSH sessions over a Tailscale IP."
+
+        - name: Check whether Tailscale SSH is enabled
+          ansible.builtin.command:
+            argv:
+              - tailscale
+              - get
+              - ssh
+          register: tailscale_ssh_preference
+          changed_when: false
+
+        - name: Validate Tailscale SSH preference output
+          ansible.builtin.assert:
+            that:
+              - tailscale_ssh_preference.stdout | trim | lower in ['true', 'false']
+            fail_msg: "Could not determine the Tailscale SSH preference; refusing to change it."
+
+        - name: Enable Tailscale SSH
+          ansible.builtin.command:
+            argv:
+              - tailscale
+              - set
+              - --ssh
+          when:
+            - tailscale_ssh_preference.stdout | trim | lower == 'false'
+
+      when: not ansible_check_mode
+
+    - name: Report skipped Tailscale service preview
+      ansible.builtin.debug:
+        msg: "Tailscale service and SSH preference are not verified in check mode."
+      when: ansible_check_mode
+
+    - name: Report tailscale manual authentication step
+      ansible.builtin.debug:
+        msg: >-
+          If this device is not already authenticated, run 'sudo tailscale up'
+          and complete authentication. Confirm the VM appears in your tailnet
+          and test a new Tailscale SSH connection.
+      when: not ansible_check_mode
+
+    - name: Check if reboot is needed
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+
+    - name: Report reboot status
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'A reboot is required. Please reboot the VM when convenient.'
+             if reboot_required.stat.exists
+             else 'Ubuntu has not reported that a reboot is required.' }}
