@@ -60,6 +60,7 @@
           - ca-certificates
           - curl
           - git
+          - smbclient
 
     - name: Ensure QEMU guest agent is running
       ansible.builtin.systemd_service:
