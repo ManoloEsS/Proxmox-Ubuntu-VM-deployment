@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+disk_id=/dev/disk/by-id/ata-WD_Blue_SA510_2.5_500GB_245212A00357
+disk=$(readlink -e "$disk_id")
+disk_name=$(basename "$disk")
+device_path=$(readlink -e "/sys/class/block/$disk_name/device")
+host_path=$(dirname "$(dirname "$device_path")")
+host=$(basename "$host_path")
+
+case "$host" in
+  host[0-9]*) ;;
+  *) echo "Could not identify SATA host for $disk_id" >&2; exit 1 ;;
+esac
+
+policy="/sys/class/scsi_host/$host/link_power_management_policy"
+printf '%s\n' max_performance > "$policy"
+
+if [ "$(cat "$policy")" != max_performance ]; then
+  echo "Failed to set max_performance for $host" >&2
+  exit 1
+fi
+
+echo "$disk_id: max_performance applied to $host"

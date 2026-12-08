@@ -1,0 +1,112 @@
+- name: Manage the WD Blue SA510 SATA link policy
+  hosts: pve
+  become: true
+  gather_facts: false
+  vars:
+    sa510_disk_id: /dev/disk/by-id/ata-WD_Blue_SA510_2.5_500GB_245212A00357
+
+  tasks:
+    - name: Check that the expected SSD is present
+      ansible.builtin.stat:
+        path: "{{ sa510_disk_id }}"
+        follow: true
+      register: sa510_disk
+
+    - name: Require the expected SSD
+      ansible.builtin.assert:
+        that:
+          - sa510_disk.stat.exists
+          - sa510_disk.stat.isblk | default(false)
+        fail_msg: "The expected WD Blue SA510 is not available by its serial-based path."
+
+    - name: Check whether the boot service already exists
+      ansible.builtin.stat:
+        path: /etc/systemd/system/sa510-link-policy.service
+      register: sa510_existing_service
+
+    - name: Install the SATA link policy helper
+      ansible.builtin.copy:
+        src: files/sa510-link-policy
+        dest: /usr/local/sbin/sa510-link-policy
+        owner: root
+        group: root
+        mode: '0755'
+        backup: true
+        validate: /bin/sh -n %s
+
+    - name: Install the boot service
+      ansible.builtin.copy:
+        src: files/sa510-link-policy.service
+        dest: /etc/systemd/system/sa510-link-policy.service
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      register: sa510_service_file
+
+    - name: Install the disk-reappearance rule
+      ansible.builtin.copy:
+        src: files/99-sa510-link-policy.rules
+        dest: /etc/udev/rules.d/99-sa510-link-policy.rules
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      register: sa510_udev_rule
+
+    - name: Reload systemd after service changes
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when:
+        - sa510_service_file.changed
+        - not ansible_check_mode
+
+    - name: Enable the boot service
+      ansible.builtin.systemd_service:
+        name: sa510-link-policy.service
+        enabled: true
+      when: not ansible_check_mode or sa510_existing_service.stat.exists
+
+    - name: Reload udev rules after changes
+      ansible.builtin.command:
+        argv:
+          - udevadm
+          - control
+          - --reload-rules
+      changed_when: true
+      when:
+        - sa510_udev_rule.changed
+        - not ansible_check_mode
+
+    - name: Inspect the current SSD link policy
+      ansible.builtin.shell: |
+        set -eu
+        disk=$(readlink -e "{{ sa510_disk_id }}")
+        disk_name=$(basename "$disk")
+        device_path=$(readlink -e "/sys/class/block/$disk_name/device")
+        host=$(basename "$(dirname "$(dirname "$device_path")")")
+        case "$host" in
+          host[0-9]*) ;;
+          *) echo "Could not identify SATA host" >&2; exit 1 ;;
+        esac
+        cat "/sys/class/scsi_host/$host/link_power_management_policy"
+      args:
+        executable: /bin/sh
+      register: sa510_current_policy
+      changed_when: false
+      check_mode: false
+
+    - name: Apply the policy if it differs
+      ansible.builtin.command: /usr/local/sbin/sa510-link-policy
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - sa510_current_policy.stdout | trim != 'max_performance'
+
+    - name: Report check-mode limitations
+      ansible.builtin.debug:
+        msg: >-
+          Check mode cannot apply the policy or reload systemd and udev.
+          A new service cannot be enabled until it actually exists. Verify boot
+          and disk-reappearance behavior separately after deployment.
+      when: ansible_check_mode

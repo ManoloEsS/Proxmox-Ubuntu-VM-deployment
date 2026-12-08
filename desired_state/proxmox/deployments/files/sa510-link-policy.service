@@ -1,0 +1,12 @@
+[Unit]
+Description=Set SATA link policy for WD Blue SA510
+Wants=systemd-udev-settle.service
+After=systemd-udev-settle.service
+Before=pve-guests.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sa510-link-policy
+
+[Install]
+WantedBy=multi-user.target

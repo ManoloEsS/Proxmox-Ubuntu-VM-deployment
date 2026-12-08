@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_ATA}=="1", ENV{ID_SERIAL_SHORT}=="245212A00357", TAG+="systemd", ENV{SYSTEMD_WANTS}+="sa510-link-policy.service"
