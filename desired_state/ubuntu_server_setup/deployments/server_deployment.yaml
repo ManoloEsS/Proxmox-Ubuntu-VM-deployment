@@ -2,96 +2,46 @@
   hosts: ubuntu_servers
   become: true
   gather_facts: false
-  vars_prompt:
-    - name: ansible_become_password
-      prompt: Sudo password for the Ubuntu server
-      private: true
 
   tasks:
-    - name: Setup firewall
-      block:
-        - name: Ensure ufw is installed
-          ansible.builtin.apt:
-            pkg: ufw
+    - name: Import firewall tasks
+      ansible.builtin.import_tasks: tasks/firewall.yml
 
-        - name: Allow LAN SSH
-          community.general.ufw:
-            rule: allow
-            proto: tcp
-            src: 192.168.1.0/24
-            port: '22'
+    - name: Import Samba tasks
+      ansible.builtin.import_tasks: tasks/samba.yml
 
-        - name: Allow Tailscale SSH
-          community.general.ufw:
-            rule: allow
-            direction: in
-            interface: tailscale0
-            proto: tcp
-            port: '22'
+    - name: Import Docker tasks
+      ansible.builtin.import_tasks: tasks/docker.yml
 
-        - name: Set default incoming and outgoing policies
-          block:
-            - name: Deny incoming traffic by default
-              community.general.ufw:
-                direction: incoming
-                policy: deny
+    - name: Import Gitea tasks
+      ansible.builtin.import_tasks: tasks/gitea.yml
 
-            - name: Allow outgoing traffic by default
-              community.general.ufw:
-                direction: outgoing
-                policy: allow
+    - name: Import Pi-hole tasks
+      ansible.builtin.import_tasks: tasks/pihole.yml
 
-        - name: Check current UFW status
-          ansible.builtin.command: ufw status
-          register: ufw_current_status
-          changed_when: false
-          check_mode: false
-
-        - name: Enable UFW if inactive
-          community.general.ufw:
-            state: enabled
-          when: "'Status: active' not in ufw_current_status.stdout"
-
-        - name: Inspect active UFW policy
-          ansible.builtin.command: ufw status verbose
-          register: ufw_final_status
-          changed_when: false
-          check_mode: false
-          when: not ansible_check_mode
-
-        - name: Report active UFW policy
-          ansible.builtin.debug:
-            msg: "{{ ufw_final_status.stdout_lines }}"
-          when: not ansible_check_mode
-
-        - name: Remind administrator to verify access
-          ansible.builtin.debug:
-            msg: >-
-              Test new LAN and Tailscale SSH connections and inspect the
-              effective firewall rules. Keep Proxmox console access available.
-          when: not ansible_check_mode
-
-    - name: Configure container storage
+    - name: Report Samba deployment result
       ansible.builtin.debug:
-        msg: "Container storage is not implemented."
-      tags: [never]
+        msg: >-
+          {{ samba_failure if samba_failure | length > 0 else
+             ('Samba inspection completed; the mount was not verified in check mode.'
+              if ansible_check_mode else
+              'Samba storage and share configuration tasks completed; Samba accounts and network access require separate setup.') }}
 
-    - name: Install docker and docker compose
+    - name: Report Docker deployment result
       ansible.builtin.debug:
-        msg: "Docker deployment is not implemented."
-      tags: [never]
+        msg: >-
+          {{ docker_failure if docker_failure | length > 0 else
+             ('Docker package inspection passed; repository setup was skipped in check mode.'
+              if ansible_check_mode else
+              'Docker service, daemon response and Compose command were verified; no container was run by this playbook.') }}
 
-    - name: Setup Samba
-      ansible.builtin.debug:
-        msg: "Samba deployment is not implemented."
-      tags: [never]
-
-    - name: Setup Gitea container
-      ansible.builtin.debug:
-        msg: "Gitea deployment is not implemented."
-      tags: [never]
-
-    - name: Setup Pi-hole container
-      ansible.builtin.debug:
-        msg: "Pi-hole deployment is not implemented."
-      tags: [never]
+    - name: Fail after deployment phases if any recorded setup failed
+      ansible.builtin.assert:
+        that:
+          - samba_failure | length == 0
+          - docker_failure | length == 0
+          - gitea_failure | length == 0
+          - pihole_failure | length == 0
+        fail_msg: >-
+          {{ [samba_failure, docker_failure, gitea_failure, pihole_failure] |
+             reject('equalto', '') | join(' ') }}

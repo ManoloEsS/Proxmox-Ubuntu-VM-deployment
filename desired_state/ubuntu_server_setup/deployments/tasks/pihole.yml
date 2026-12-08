@@ -1,0 +1,38 @@
+- name: Initialize Pi-hole deployment status
+  ansible.builtin.set_fact:
+    pihole_failure: ""
+
+- name: Prepare Pi-hole
+  when: docker_ready | default(false) | bool
+  block:
+    - name: Create Pi-hole data directory
+      ansible.builtin.file:
+        path: /srv/docker/pihole
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Setup Pi-hole container
+      ansible.builtin.debug:
+        msg: "Pi-hole deployment is not implemented."
+      tags: [never]
+
+  rescue:
+    - name: Record Pi-hole setup failure
+      ansible.builtin.set_fact:
+        pihole_failure: >-
+          Pi-hole setup failed at
+          {{ ansible_failed_task.name | default('an unknown task') }}:
+          {{ ansible_failed_result.msg | default('See the task output for details.') }}
+
+- name: Report Pi-hole deployment result
+  ansible.builtin.debug:
+    msg: >-
+      {{ pihole_failure if pihole_failure | length > 0 else
+         (('Pi-hole skipped: Docker setup failed.'
+           if docker_failure | default('') | length > 0 else
+           ('Pi-hole skipped: Docker was not verified in check mode.'
+            if ansible_check_mode else 'Pi-hole skipped: Docker is not ready.'))
+          if not (docker_ready | default(false) | bool) else
+          'Pi-hole data directory prepared; deployment is not implemented.') }}
