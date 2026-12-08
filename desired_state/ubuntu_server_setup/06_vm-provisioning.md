@@ -1,6 +1,6 @@
 # Ubuntu Server VM provisioning and access
 
-This document records VM allocation, cloud-init provisioning and initial access before Ansible configuration. For hypervisor installation and storage, see [Proxmox](../proxmox/proxmox.md).
+This document records VM allocation, cloud-init provisioning and initial access before Ansible configuration. For hypervisor installation and storage, see [Proxmox](../proxmox/01_proxmox.md). For the separate Samba test VM and its observed tests, see [Samba test VM](07_samba-test-vm.md).
 
 ## 5. Homelab networking and addressing
 
@@ -39,7 +39,7 @@ This table records the earlier state. Ubuntu now uses `.100`, reserved for its v
 | Ubuntu Server | 100 | 192.168.1.39 | 192.168.1.100 | BC:24:11:89:F2:38 |
 | HOMEBASE | — | 192.168.1.100 | TBD, move to an unused address first | 0E:C0:00:4D:8B:54 |
 | Ubuntu template | 9000 | none | none | no reservation |
-| Future Ubuntu dev | 101 | — | 192.168.1.101 | generated when cloned |
+| Ubuntu Samba test | 101 | 192.168.1.58, dynamic DHCP at last check | not reserved | BC:24:11:8F:97:78 |
 | Future Debian lab | 102 | — | 192.168.1.102 | generated when cloned |
 
 The router identified the previous `.100` occupant as HOMEBASE; the user's reference to “n9” has not been independently matched to HOMEBASE.
@@ -182,8 +182,7 @@ Regenerate Image before first boot, then start the VM using the web interface (o
 
 Proxmox's generated cloud-init configuration for VM 100 granted `manoloess`
 passwordless sudo. A later sudoers rule was added inside VM 100 to require a
-password; a fresh non-interactive sudo test confirmed that a password is
-required. Interactive sudo with the account password still needs confirmation.
+password; both password-required sudo and interactive access were verified.
 This guest-side change does not alter template 9000 or future clones.
 
 For future Linux VMs, require interactive administrative users to authenticate
