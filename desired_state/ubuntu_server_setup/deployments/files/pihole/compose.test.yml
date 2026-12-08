@@ -1,0 +1,26 @@
+# Isolated VM 101 test configuration; review before copying or running.
+# The bind source must already exist; Compose must not create it implicitly.
+name: pihole-test
+
+services:
+  pihole:
+    image: pihole/pihole:2026.11.0
+    network_mode: host
+    restart: "no"
+    environment:
+      TZ: Etc/UTC
+      FTLCONF_dns_port: "1053"
+      FTLCONF_dns_interface: lo
+      FTLCONF_dns_listeningMode: BIND
+      FTLCONF_dns_upstreams: "1.1.1.1;1.0.0.1"
+      FTLCONF_webserver_port: "127.0.0.1:8081"
+      FTLCONF_dhcp_active: "false"
+      FTLCONF_ntp_ipv4_active: "false"
+      FTLCONF_ntp_ipv6_active: "false"
+      FTLCONF_ntp_sync_active: "false"
+    volumes:
+      - type: bind
+        source: /srv/docker/pihole/etc-pihole-test
+        target: /etc/pihole
+        bind:
+          create_host_path: false

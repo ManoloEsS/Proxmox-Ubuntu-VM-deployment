@@ -1,0 +1,5 @@
+# VM 101 overlay; use only with compose.test.yml after port 53 is free.
+services:
+  pihole:
+    environment:
+      FTLCONF_dns_port: "53"

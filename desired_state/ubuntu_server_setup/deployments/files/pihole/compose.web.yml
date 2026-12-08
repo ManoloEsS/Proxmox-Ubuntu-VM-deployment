@@ -1,0 +1,5 @@
+# Enable only after the web password and network access policy are reviewed.
+services:
+  pihole:
+    environment:
+      FTLCONF_webserver_port: "80,[::]:80"

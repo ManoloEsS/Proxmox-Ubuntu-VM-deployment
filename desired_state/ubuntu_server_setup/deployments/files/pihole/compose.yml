@@ -1,0 +1,22 @@
+# Do not start until DNS, web firewall and resolver checks pass.
+name: pihole
+
+services:
+  pihole:
+    image: pihole/pihole:2026.11.0
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      FTLCONF_dns_listeningMode: ALL
+      FTLCONF_dns_upstreams: "1.1.1.1;1.0.0.1"
+      FTLCONF_webserver_port: "127.0.0.1:80"
+      FTLCONF_dhcp_active: "false"
+      FTLCONF_ntp_ipv4_active: "false"
+      FTLCONF_ntp_ipv6_active: "false"
+      FTLCONF_ntp_sync_active: "false"
+    volumes:
+      - type: bind
+        source: /srv/docker/pihole/etc-pihole
+        target: /etc/pihole
+        bind:
+          create_host_path: false

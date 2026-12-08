@@ -2,21 +2,13 @@
   ansible.builtin.set_fact:
     pihole_failure: ""
 
-- name: Prepare Pi-hole
-  when: docker_ready | default(false) | bool
+- name: Deploy Pi-hole when explicitly enabled
+  when:
+    - docker_ready | default(false) | bool
+    - pihole_deploy_enabled | default(false) | bool
   block:
-    - name: Create Pi-hole data directory
-      ansible.builtin.file:
-        path: /srv/docker/pihole
-        state: directory
-        owner: root
-        group: root
-        mode: '0755'
-
-    - name: Setup Pi-hole container
-      ansible.builtin.debug:
-        msg: "Pi-hole deployment is not implemented."
-      tags: [never]
+    - name: Include guarded Pi-hole deployment
+      ansible.builtin.include_tasks: pihole_deploy.yml
 
   rescue:
     - name: Record Pi-hole setup failure
@@ -35,4 +27,6 @@
            ('Pi-hole skipped: Docker was not verified in check mode.'
             if ansible_check_mode else 'Pi-hole skipped: Docker is not ready.'))
           if not (docker_ready | default(false) | bool) else
-          'Pi-hole data directory prepared; deployment is not implemented.') }}
+          ('Pi-hole deployment is disabled; see the Pi-hole runbook for prerequisites.'
+           if not (pihole_deploy_enabled | default(false) | bool) else
+           'Pi-hole Compose started; verify DNS, web login and network restrictions separately.')) }}

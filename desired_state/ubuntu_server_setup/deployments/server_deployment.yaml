@@ -33,7 +33,7 @@
           {{ docker_failure if docker_failure | length > 0 else
              ('Docker package inspection passed; repository setup was skipped in check mode.'
               if ansible_check_mode else
-              'Docker service, daemon response and Compose command were verified; no container was run by this playbook.') }}
+              'Docker service, daemon response and Compose command were verified; see application results for container status.') }}
 
     - name: Fail after deployment phases if any recorded setup failed
       ansible.builtin.assert:

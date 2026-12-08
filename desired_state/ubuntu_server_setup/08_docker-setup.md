@@ -70,10 +70,18 @@ skipped without treating that as a Docker failure. The actual application
 deployments are placeholders. A local fixture with simulated Docker
 unavailability confirmed both application directory tasks were skipped; a
 check-mode fixture with simulated readiness previewed both tasks. These
-fixtures did not exercise an actual Docker failure, application rescue or the
-full playbook's final assertion, and the changes have not yet been tested
-against a VM. Unreachable hosts and failures outside the rescue blocks can
-still prevent the final summary.
+fixtures did not exercise an actual Docker failure or application rescue.
+
+On VM 101, a full check-mode run used an extra variable to simulate a package
+conflict without installing or removing anything. The Docker assertion failed,
+its rescue recorded the failure, both application directory tasks were skipped,
+and the final assertion failed with the Docker message (`failed=1`,
+`rescued=1`, exit code 2), as expected. A subsequent normal run without the
+override marked Docker ready, prepared both existing directories and finished
+with `changed=0`, `failed=0`. This simulates the Docker failure branch; it
+does not prove actual package, daemon or application-rescue failures. The
+application deployments remain placeholders. Unreachable hosts and failures
+outside the rescue blocks can still prevent the final summary.
 The broader deployment also contains real Samba, firewall and
 directory tasks, so always use `--limit` and review the full scope before a
 normal run.

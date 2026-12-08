@@ -1,0 +1,22 @@
+# VM 101 isolated test only. Do not use as the production configuration.
+# The data directory must already exist; Compose must not create it implicitly.
+name: gitea-test
+
+services:
+  gitea:
+    image: gitea/gitea:28.4.0
+    restart: "no"
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__SSH_PORT: "12222"
+    ports:
+      - "127.0.0.1:13000:3000"
+      - "127.0.0.1:12222:22"
+    volumes:
+      - type: bind
+        source: /srv/docker/gitea/data-test
+        target: /data
+        bind:
+          create_host_path: false

@@ -147,8 +147,9 @@ available; verify a new connection after firewall changes.
 
 `nofail` has been tested on VM 101, not deployed to VM 100 by these tests.
 Docker installation has been tested on VM 101; Gitea and Pi-hole deployments
-remain placeholders, and their dependency and failure handling have **not**
-been tested. Wrong-existing-mount and conflicting
+remain placeholders. A simulated Docker conflict on VM 101 verified that their
+preparation is skipped and the final play fails; actual application rescue
+paths have not been tested. Wrong-existing-mount and conflicting
 fstab scenarios were not tested. The playbook's empty-directory check applies
 when the playbook performs its preflight, not to an automatic boot-time mount.
 The service UUID check runs at startup, not continuously; a real disk failure

@@ -37,17 +37,21 @@ ubuntu_server_setup/
 ├── 06_vm-provisioning.md
 ├── 07_samba-test-vm.md
 ├── 08_docker-setup.md
+├── 09_gitea-setup.md
+├── 10_pihole-setup.md
 └── deployments/
     ├── hosts.yaml
     ├── bootstrap.yml
     ├── firewall_inspection.yml
+    ├── gitea_test.yml
     ├── server_deployment.yaml
     └── tasks/
         ├── firewall.yml
         ├── samba.yml
         ├── docker.yml
         ├── gitea.yml
-        └── pihole.yml
+        ├── pihole.yml
+        └── pihole_deploy.yml
 ```
 
 `server_deployment.yaml` is the deployment entry point: it statically imports
@@ -56,10 +60,12 @@ failures at the end.
 It uses Ansible's standard `--ask-become-pass` option for interactive sudo,
 or `--become-password-file` for an approved unattended run; it no longer
 prompts by itself. The separate bootstrap playbook still has its own prompt.
-The application task files prepare their respective data directories only
-after Docker is verified ready; Gitea and Pi-hole deployment remains
-unimplemented. Their preparation blocks record errors separately. Check mode
-does not verify Docker and skips application preparation. These task files are
+Application tasks run only after Docker is verified ready. Gitea deployment
+for production remains unimplemented; the separate `gitea_test.yml` manages
+only the isolated VM 101 test. Pi-hole deployment is opt-in and has manual resolver
+and firewall-review prerequisites; see [Pi-hole setup](10_pihole-setup.md).
+The application blocks record errors separately. Check mode
+does not verify Docker and skips application deployment. These task files are
 not standalone playbooks; individual component runs and their prerequisites
 have not been defined. Firewall failures, unreachable hosts or other
 unrescued failures can stop the play before the final summary.

@@ -1,0 +1,273 @@
+- name: Manage isolated Gitea test on VM 101
+  hosts: ubuntu-samba-test
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify the test VM hostname
+      ansible.builtin.command:
+        argv: [hostname]
+      register: gitea_test_hostname
+      changed_when: false
+      check_mode: false
+
+    - name: Require the reviewed test VM
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'ubuntu-samba-test'
+          - gitea_test_hostname.stdout | trim == 'ubuntu-samba-test'
+        fail_msg: "This playbook is only for the reviewed VM 101 test."
+
+    - name: Skip deployment in check mode
+      ansible.builtin.debug:
+        msg: "Check mode cannot verify or start the Gitea test project."
+      when: ansible_check_mode
+
+    - name: Prepare the isolated Gitea test
+      when: not ansible_check_mode
+      block:
+        - name: Inspect the expected test user
+          ansible.builtin.command:
+            argv: [id, "{{ item }}", manoloess]
+          loop: [-u, -g]
+          register: gitea_test_ids
+          changed_when: false
+
+        - name: Require the reviewed container UID and GID
+          ansible.builtin.assert:
+            that:
+              - gitea_test_ids.results[0].stdout | trim == '1000'
+              - gitea_test_ids.results[1].stdout | trim == '1000'
+
+        - name: Inspect test paths
+          ansible.builtin.stat:
+            path: "{{ item }}"
+            follow: false
+          loop:
+            - /srv/docker
+            - /srv/docker/gitea
+            - /srv/docker/gitea/data-test
+            - /srv/docker/gitea/compose.test.yml
+            - /srv/docker/gitea/.env
+            - /etc/docker/daemon.json
+          register: gitea_test_paths
+
+        - name: Require safe parent directories and reviewed Docker settings
+          ansible.builtin.assert:
+            that:
+              - >-
+                gitea_test_paths.results[0:2] |
+                rejectattr('stat.isdir', 'defined') | list | length == 0
+              - >-
+                gitea_test_paths.results[0:2] |
+                rejectattr('stat.isdir') | list | length == 0
+              - >-
+                gitea_test_paths.results[0:2] |
+                selectattr('stat.islnk') | list | length == 0
+              - >-
+                gitea_test_paths.results[0:2] |
+                rejectattr('stat.uid', 'equalto', 0) | list | length == 0
+              - >-
+                gitea_test_paths.results[0:2] |
+                rejectattr('stat.mode', 'match', '^0?[0-7][0145][0145]$') | list | length == 0
+              - >-
+                not (gitea_test_paths.results[2].stat.exists | default(false)) or
+                (gitea_test_paths.results[2].stat.isdir | default(false) and
+                 not (gitea_test_paths.results[2].stat.islnk | default(false)))
+              - not (gitea_test_paths.results[2].stat.islnk | default(false))
+              - >-
+                not (gitea_test_paths.results[3].stat.exists | default(false)) or
+                (gitea_test_paths.results[3].stat.isreg | default(false) and
+                 not (gitea_test_paths.results[3].stat.islnk | default(false)) and
+                 gitea_test_paths.results[3].stat.uid | default(-1) == 0 and
+                 gitea_test_paths.results[3].stat.mode | default('') is match('^0?[0-7][0145][0145]$'))
+              - not (gitea_test_paths.results[3].stat.islnk | default(false))
+              - not (gitea_test_paths.results[4].stat.exists | default(false))
+              - not (gitea_test_paths.results[4].stat.islnk | default(false))
+              - not (gitea_test_paths.results[5].stat.exists | default(false))
+              - not (gitea_test_paths.results[5].stat.islnk | default(false))
+            fail_msg: "Existing paths or Docker settings require review; nothing was replaced."
+
+        - name: Inspect Docker service options
+          ansible.builtin.command:
+            argv: [systemctl, cat, docker.service]
+          register: gitea_test_docker_unit
+          changed_when: false
+
+        - name: Refuse unreviewed Docker direct-routing or config options
+          ansible.builtin.assert:
+            that:
+              - "'--allow-direct-routing' not in gitea_test_docker_unit.stdout"
+              - "'--config-file' not in gitea_test_docker_unit.stdout"
+
+        - name: Inspect the Docker daemon version
+          ansible.builtin.command:
+            argv:
+              - docker
+              - version
+              - --format
+              - "{% raw %}{{.Server.Version}}{% endraw %}"
+          register: gitea_test_docker_version
+          changed_when: false
+
+        - name: Require Docker 28 or newer
+          ansible.builtin.assert:
+            that:
+              - gitea_test_docker_version.stdout | trim is version('28.0.0', '>=')
+
+        - name: Read an existing test Compose file
+          ansible.builtin.slurp:
+            src: /srv/docker/gitea/compose.test.yml
+          register: gitea_test_existing_compose
+          when: gitea_test_paths.results[3].stat.exists | default(false)
+
+        - name: Refuse to replace a different test Compose file
+          ansible.builtin.assert:
+            that:
+              - >-
+                (gitea_test_existing_compose.content | b64decode) ==
+                lookup('ansible.builtin.file', playbook_dir ~ '/files/gitea/compose.test.yml', rstrip=false)
+            fail_msg: "The existing test Compose file differs; review it manually."
+          when: gitea_test_paths.results[3].stat.exists | default(false)
+
+        - name: Inspect existing test project containers
+          ansible.builtin.command:
+            argv: [docker, ps, -aq, --filter, label=com.docker.compose.project=gitea-test]
+          register: gitea_test_project
+          changed_when: false
+
+        - name: Require at most one test project container
+          ansible.builtin.assert:
+            that:
+              - gitea_test_project.stdout_lines | length <= 1
+
+        - name: Inspect an existing test container
+          ansible.builtin.command:
+            argv:
+              - docker
+              - inspect
+              - --format
+              - "{% raw %}{{json .Config.Labels}}|{{json .Mounts}}|{{json .HostConfig.PortBindings}}{% endraw %}"
+              - "{{ gitea_test_project.stdout_lines[0] }}"
+          register: gitea_test_container
+          changed_when: false
+          when: gitea_test_project.stdout_lines | length == 1
+
+        - name: Require the reviewed project and bind mount
+          ansible.builtin.assert:
+            that:
+              - gitea_test_paths.results[3].stat.exists | default(false)
+              - gitea_test_labels['com.docker.compose.service'] | default('') == 'gitea'
+              - gitea_test_labels['com.docker.compose.project.working_dir'] | default('') == '/srv/docker/gitea'
+              - gitea_test_labels['com.docker.compose.project.config_files'] | default('') == '/srv/docker/gitea/compose.test.yml'
+              - gitea_test_mounts | length == 1
+              - gitea_test_mounts[0].Type == 'bind'
+              - gitea_test_mounts[0].Source == '/srv/docker/gitea/data-test'
+              - gitea_test_mounts[0].Destination == '/data'
+              - gitea_test_mounts[0].RW | bool
+              - >-
+                gitea_test_ports['22/tcp'] | default([]) ==
+                [{'HostIp': '127.0.0.1', 'HostPort': '12222'}]
+              - >-
+                gitea_test_ports['3000/tcp'] | default([]) ==
+                [{'HostIp': '127.0.0.1', 'HostPort': '13000'}]
+            fail_msg: "The existing Gitea test container needs manual review."
+          vars:
+            gitea_test_labels: "{{ gitea_test_container.stdout.split('|')[0] | from_json }}"
+            gitea_test_mounts: "{{ gitea_test_container.stdout.split('|')[1] | from_json }}"
+            gitea_test_ports: "{{ gitea_test_container.stdout.split('|')[2] | from_json }}"
+          when: gitea_test_project.stdout_lines | length == 1
+
+        - name: Calculate the existing service configuration hash
+          ansible.builtin.command:
+            argv: [docker, compose, -p, gitea-test, -f, /srv/docker/gitea/compose.test.yml, config, --hash, gitea]
+          register: gitea_test_config_hash
+          changed_when: false
+          when: gitea_test_project.stdout_lines | length == 1
+
+        - name: Refuse to recreate a changed test service
+          ansible.builtin.assert:
+            that:
+              - gitea_test_config_hash.stdout.split() | length == 2
+              - >-
+                gitea_test_config_hash.stdout.split()[1] ==
+                (gitea_test_container.stdout.split('|')[0] | from_json)['com.docker.compose.config-hash']
+            fail_msg: "The test service differs from Compose; review before recreating it."
+          when: gitea_test_project.stdout_lines | length == 1
+
+        - name: Inspect existing test data without listing contents
+          ansible.builtin.command:
+            argv: [find, /srv/docker/gitea/data-test, -mindepth, '1', -maxdepth, '1', -print, -quit]
+          register: gitea_test_existing_data
+          changed_when: false
+          no_log: true
+          when: gitea_test_paths.results[2].stat.exists | default(false)
+
+        - name: Refuse to adopt existing data without its test project
+          ansible.builtin.assert:
+            that:
+              - >-
+                gitea_test_project.stdout_lines | length == 1 or
+                gitea_test_existing_data.stdout | default('') | length == 0
+            fail_msg: "Existing test data has no matching project; review it manually."
+
+        - name: Inspect test ports for a new project
+          ansible.builtin.command:
+            argv: [ss, -H, -lnt, '( sport = :13000 or sport = :12222 )']
+          register: gitea_test_listeners
+          changed_when: false
+          when: gitea_test_project.stdout_lines | length == 0
+
+        - name: Inspect the test network for a new project
+          ansible.builtin.command:
+            argv: [docker, network, ls, -q, --filter, 'name=^gitea-test_default$']
+          register: gitea_test_network
+          changed_when: false
+          when: gitea_test_project.stdout_lines | length == 0
+
+        - name: Inspect the expected container name for a new project
+          ansible.builtin.command:
+            argv: [docker, ps, -aq, --filter, 'name=^/gitea-test-gitea-1$']
+          register: gitea_test_name
+          changed_when: false
+          when: gitea_test_project.stdout_lines | length == 0
+
+        - name: Require unused test ports, network and container name
+          ansible.builtin.assert:
+            that:
+              - gitea_test_listeners.stdout | trim | length == 0
+              - gitea_test_network.stdout | trim | length == 0
+              - gitea_test_name.stdout | trim | length == 0
+            fail_msg: "Test resources are already in use; review them manually."
+          when: gitea_test_project.stdout_lines | length == 0
+
+        - name: Create the test data directory if absent
+          ansible.builtin.file:
+            path: /srv/docker/gitea/data-test
+            state: directory
+            owner: '1000'
+            group: '1000'
+            mode: '0750'
+          when: not (gitea_test_paths.results[2].stat.exists | default(false))
+
+        - name: Install the test Compose file if absent
+          ansible.builtin.copy:
+            src: files/gitea/compose.test.yml
+            dest: /srv/docker/gitea/compose.test.yml
+            owner: root
+            group: root
+            mode: '0644'
+            force: false
+
+        - name: Start the isolated Gitea test
+          community.docker.docker_compose_v2:
+            project_src: /srv/docker/gitea
+            files: [compose.test.yml]
+            project_name: gitea-test
+            state: present
+            pull: missing
+            build: never
+            recreate: never
+            remove_orphans: false
+            wait: true
+            wait_timeout: 120
