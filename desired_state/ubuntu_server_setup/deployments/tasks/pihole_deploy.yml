@@ -1,18 +1,12 @@
 - name: Require reviewed Pi-hole deployment prerequisites
   ansible.builtin.assert:
     that:
-      - pihole_lan_interface | default('') is match('^[a-zA-Z0-9_.-]+$')
       - pihole_access_reviewed | default(false) | bool
       - pihole_resolver_reviewed | default(false) | bool
     fail_msg: >-
-      Set the LAN interface and review the effective IPv4/IPv6 firewall,
+      Review the effective IPv4/IPv6 firewall,
       Tailscale policy and independent host resolver as described in the
       Pi-hole runbook before explicitly enabling this phase.
-
-- name: Verify the selected LAN interface exists
-  ansible.builtin.command:
-    argv: [ip, link, show, dev, "{{ pihole_lan_interface }}"]
-  changed_when: false
 
 - name: Inspect UFW before starting Pi-hole
   ansible.builtin.command:
@@ -237,44 +231,6 @@
     group: root
     mode: '0644'
     force: false
-
-- name: Allow IPv4 LAN Pi-hole DNS
-  community.general.ufw:
-    rule: allow
-    direction: in
-    interface: "{{ pihole_lan_interface }}"
-    src: "{{ lan_subnet }}"
-    proto: "{{ item }}"
-    port: '53'
-  loop: [udp, tcp]
-
-- name: Allow Tailscale Pi-hole DNS
-  community.general.ufw:
-    rule: allow
-    direction: in
-    interface: tailscale0
-    proto: "{{ item }}"
-    port: '53'
-  loop: [udp, tcp]
-
-- name: Allow IPv4 LAN Pi-hole web access after password setup
-  community.general.ufw:
-    rule: allow
-    direction: in
-    interface: "{{ pihole_lan_interface }}"
-    src: "{{ lan_subnet }}"
-    proto: tcp
-    port: '80'
-  when: pihole_enable_web_access | default(false) | bool
-
-- name: Allow Tailscale Pi-hole web access after password setup
-  community.general.ufw:
-    rule: allow
-    direction: in
-    interface: tailscale0
-    proto: tcp
-    port: '80'
-  when: pihole_enable_web_access | default(false) | bool
 
 - name: Start Pi-hole with Compose
   community.docker.docker_compose_v2:

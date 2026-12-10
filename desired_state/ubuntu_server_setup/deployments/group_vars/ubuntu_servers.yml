@@ -6,3 +6,15 @@ docker_root: /srv/docker
 samba_mount: /srv/files
 # systemd mount unit name for samba_mount (/srv/files -> srv-files.mount)
 samba_mount_unit: "{{ samba_mount[1:] | replace('/', '-') }}.mount"
+
+# Host firewall: each rule is allowed from lan_subnet and on tailscale0.
+# Docker-published ports bypass these rules; control them by bind address.
+firewall_rules:
+  - { name: ssh, port: 22, proto: tcp }
+  - { name: samba, port: 445, proto: tcp }
+  - { name: dns, port: 53, proto: udp }
+  - { name: dns, port: 53, proto: tcp }
+  - name: pihole-web
+    port: 80
+    proto: tcp
+    enabled: "{{ pihole_enable_web_access | default(false) }}"

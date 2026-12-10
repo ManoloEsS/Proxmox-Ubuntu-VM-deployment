@@ -339,32 +339,13 @@
             - not ansible_check_mode
             - samba_share_config.changed
 
-        - name: Allow Samba from the LAN
-          community.general.ufw:
-            rule: allow
-            direction: in
-            proto: tcp
-            src: "{{ lan_subnet }}"
-            port: '445'
-          when: not ansible_check_mode
-
-        - name: Allow Samba through Tailscale
-          community.general.ufw:
-            rule: allow
-            direction: in
-            interface: tailscale0
-            proto: tcp
-            port: '445'
-          when: not ansible_check_mode
-
         - name: Report incomplete Samba configuration
           ansible.builtin.debug:
             msg: >-
               Samba installation and its startup mount safeguard are in
               place, and the files share configuration is present. Samba
-              accounts are managed manually. LAN and tailscale0 UFW rules
-              are configured; tailnet policy and actual access need separate
-              verification. The smbd service is enabled and started.
+              accounts are managed manually. Firewall rules are managed by
+              the firewall phase. The smbd service is enabled and started.
           when: not ansible_check_mode
 
   rescue:
