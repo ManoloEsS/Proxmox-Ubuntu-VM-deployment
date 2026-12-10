@@ -6,42 +6,21 @@
   tasks:
     - name: Import firewall tasks
       ansible.builtin.import_tasks: tasks/firewall.yml
+      tags: [firewall]
 
     - name: Import Samba tasks
       ansible.builtin.import_tasks: tasks/samba.yml
+      tags: [samba]
 
     - name: Import Docker tasks
       ansible.builtin.import_tasks: tasks/docker.yml
+      tags: [docker]
 
     - name: Import Gitea tasks
       ansible.builtin.import_tasks: tasks/gitea.yml
+      tags: [gitea]
 
     - name: Import Pi-hole tasks
       ansible.builtin.import_tasks: tasks/pihole.yml
-
-    - name: Report Samba deployment result
-      ansible.builtin.debug:
-        msg: >-
-          {{ samba_failure if samba_failure | length > 0 else
-             ('Samba inspection completed; the mount was not verified in check mode.'
-              if ansible_check_mode else
-              'Samba storage and share configuration tasks completed; Samba accounts and network access require separate setup.') }}
-
-    - name: Report Docker deployment result
-      ansible.builtin.debug:
-        msg: >-
-          {{ docker_failure if docker_failure | length > 0 else
-             ('Docker package inspection passed; repository setup was skipped in check mode.'
-              if ansible_check_mode else
-              'Docker service, daemon response and Compose command were verified; see application results for container status.') }}
-
-    - name: Fail after deployment phases if any recorded setup failed
-      ansible.builtin.assert:
-        that:
-          - samba_failure | length == 0
-          - docker_failure | length == 0
-          - gitea_failure | length == 0
-          - pihole_failure | length == 0
-        fail_msg: >-
-          {{ [samba_failure, docker_failure, gitea_failure, pihole_failure] |
-             reject('equalto', '') | join(' ') }}
+      when: pihole_deploy_enabled | default(false) | bool
+      tags: [pihole]

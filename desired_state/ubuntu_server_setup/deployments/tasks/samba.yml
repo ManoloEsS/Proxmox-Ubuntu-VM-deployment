@@ -1,361 +1,337 @@
-- name: Initialize Samba deployment status
-  ansible.builtin.set_fact:
-    samba_failure: ""
+- name: Require a valid Samba filesystem UUID
+  ansible.builtin.assert:
+    that:
+      - samba_disk_uuid is defined
+      - (samba_disk_uuid | default('')) is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+    fail_msg: "Set samba_disk_uuid to the expected lowercase filesystem UUID for this host."
 
-- name: Prepare Samba storage and setup
+- name: Check for the Samba filesystem UUID
+  ansible.builtin.stat:
+    path: "/dev/disk/by-uuid/{{ samba_disk_uuid }}"
+    follow: true
+  register: samba_disk
+
+- name: Require the Samba filesystem to be present
+  ansible.builtin.assert:
+    that:
+      - samba_disk.stat.exists
+      - samba_disk.stat.isblk | default(false)
+    fail_msg: "The expected Samba filesystem UUID is not available."
+
+- name: Check Samba filesystem type
+  ansible.builtin.command:
+    argv:
+      - blkid
+      - -s
+      - TYPE
+      - -o
+      - value
+      - "/dev/disk/by-uuid/{{ samba_disk_uuid }}"
+  register: samba_fs_type
+  changed_when: false
+  check_mode: false
+
+- name: Require an ext4 Samba filesystem
+  ansible.builtin.assert:
+    that:
+      - samba_fs_type.stdout | trim == 'ext4'
+    fail_msg: "The expected Samba filesystem is not ext4."
+
+- name: Inspect the Samba mount point
+  ansible.builtin.stat:
+    path: "{{ samba_mount }}"
+    follow: false
+  register: samba_mountpoint
+
+- name: Reject a non-directory or symlink mount point
+  ansible.builtin.assert:
+    that:
+      - not samba_mountpoint.stat.exists or
+        (samba_mountpoint.stat.isdir | default(false) and
+         not (samba_mountpoint.stat.islnk | default(false)))
+    fail_msg: "{{ samba_mount }} exists but is not a safe directory mount point."
+
+- name: Inspect any existing Samba mount
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --noheadings
+      - --raw
+      - --mountpoint
+      - "{{ samba_mount }}"
+      - --output
+      - UUID,FSTYPE
+  register: samba_existing_mount
+  changed_when: false
+  failed_when: samba_existing_mount.rc not in [0, 1] or samba_existing_mount.stderr | trim | length > 0
+  check_mode: false
+
+- name: Reject a different existing mount
+  ansible.builtin.assert:
+    that:
+      - samba_existing_mount.rc == 1 or
+        samba_existing_mount.stdout.split() ==
+        [samba_disk_uuid, 'ext4']
+    fail_msg: "{{ samba_mount }} is already mounted from an unexpected filesystem."
+
+- name: Inspect existing persistent mount configuration
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --fstab
+      - --noheadings
+      - --raw
+      - --mountpoint
+      - "{{ samba_mount }}"
+      - --output
+      - SOURCE,FSTYPE
+  register: samba_existing_fstab
+  changed_when: false
+  failed_when: samba_existing_fstab.rc not in [0, 1] or samba_existing_fstab.stderr | trim | length > 0
+  check_mode: false
+
+- name: Reject conflicting persistent mount configuration
+  ansible.builtin.assert:
+    that:
+      - samba_existing_fstab.rc == 1 or
+        samba_existing_fstab.stdout_lines ==
+        ['UUID=' ~ samba_disk_uuid ~ ' ext4']
+    fail_msg: "An existing {{ samba_mount }} fstab entry needs manual review."
+
+- name: Inspect files that an unmounted Samba directory would hide
+  ansible.builtin.find:
+    paths: "{{ samba_mount }}"
+    file_type: any
+    hidden: true
+    recurse: false
+  register: samba_existing_files
+  when:
+    - samba_mountpoint.stat.exists
+    - samba_existing_mount.rc == 1
+
+- name: Refuse to hide existing files
+  ansible.builtin.assert:
+    that:
+      - samba_existing_files.matched == 0
+      - samba_existing_files.skipped_paths | default({}) | length == 0
+    fail_msg: "{{ samba_mount }} is not empty or could not be fully inspected."
+  when:
+    - samba_mountpoint.stat.exists
+    - samba_existing_mount.rc == 1
+
+- name: Create the Samba mount point if absent
+  ansible.builtin.file:
+    path: "{{ samba_mount }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: not samba_mountpoint.stat.exists
+
+- name: Configure and mount the Samba filesystem
+  ansible.posix.mount:
+    path: "{{ samba_mount }}"
+    src: "UUID={{ samba_disk_uuid }}"
+    fstype: ext4
+    opts: defaults,nofail
+    state: mounted
+    backup: true
+  when: not ansible_check_mode or samba_mountpoint.stat.exists
+
+- name: Report a partial mount preview
+  ansible.builtin.debug:
+    msg: "The mount cannot be previewed until {{ samba_mount }} actually exists."
+  when:
+    - ansible_check_mode
+    - not samba_mountpoint.stat.exists
+
+- name: Verify the mounted Samba filesystem
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --noheadings
+      - --raw
+      - --mountpoint
+      - "{{ samba_mount }}"
+      - --output
+      - UUID,FSTYPE
+  register: samba_final_mount
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Confirm the mounted UUID and filesystem
+  ansible.builtin.assert:
+    that:
+      - samba_final_mount.stdout.split() ==
+        [samba_disk_uuid, 'ext4']
+    fail_msg: "{{ samba_mount }} is not mounted from the expected ext4 filesystem."
+  when: not ansible_check_mode
+
+- name: Install Samba without automatically starting services
+  ansible.builtin.apt:
+    name: samba
+    state: present
+    update_cache: true
+    policy_rc_d: 101
+  when: not ansible_check_mode
+
+- name: Create Samba systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/smbd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: not ansible_check_mode
+
+- name: Require and verify the Samba mount before service startup
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/smbd.service.d/storage.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    content: |
+      [Unit]
+      RequiresMountsFor={{ samba_mount }}
+      BindsTo={{ samba_mount_unit }}
+      After={{ samba_mount_unit }}
+
+      [Service]
+      ExecStartPre=/bin/sh -c 'test "$(/usr/bin/findmnt -n -r -M {{ samba_mount }} -o UUID,FSTYPE)" = "{{ samba_disk_uuid }} ext4"'
+  register: samba_service_override
+  when: not ansible_check_mode
+
+- name: Reload systemd after Samba override changes
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when:
+    - not ansible_check_mode
+    - samba_service_override.changed
+
+- name: Prepare shared directory and group
+  when: not ansible_check_mode
   block:
-    - name: Require a valid Samba filesystem UUID
+    - name: Ensure the Samba access group exists
+      ansible.builtin.group:
+        name: sambashare
+        state: present
+
+    - name: Require the existing administrator account
+      ansible.builtin.command:
+        argv:
+          - getent
+          - passwd
+          - "{{ admin_user }}"
+      changed_when: false
+
+    - name: Add the administrator to the Samba access group
+      ansible.builtin.user:
+        name: "{{ admin_user }}"
+        groups:
+          - sambashare
+        append: true
+
+    - name: Inspect the shared directory
+      ansible.builtin.stat:
+        path: "{{ samba_mount }}/shared"
+        follow: false
+      register: samba_shared_directory
+
+    - name: Require existing shared directory permissions to match
       ansible.builtin.assert:
         that:
-          - samba_disk_uuid is defined
-          - (samba_disk_uuid | default('')) is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-        fail_msg: "Set samba_disk_uuid to the expected lowercase filesystem UUID for this host."
+          - >-
+            not samba_shared_directory.stat.exists or
+            (samba_shared_directory.stat.isdir | default(false) and
+             not (samba_shared_directory.stat.islnk | default(false)) and
+             samba_shared_directory.stat.pw_name | default('') == 'root' and
+             samba_shared_directory.stat.gr_name | default('') == 'sambashare' and
+             samba_shared_directory.stat.mode | default('') == '2770')
+        fail_msg: >-
+          {{ samba_mount }}/shared already exists with unexpected type,
+          ownership or permissions; inspect it before proceeding.
 
-    - name: Check for the Samba filesystem UUID
-      ansible.builtin.stat:
-        path: "/dev/disk/by-uuid/{{ samba_disk_uuid }}"
-        follow: true
-      register: samba_disk
+    - name: Create the shared directory if absent
+      ansible.builtin.file:
+        path: "{{ samba_mount }}/shared"
+        state: directory
+        owner: root
+        group: sambashare
+        mode: '2770'
+      when: not samba_shared_directory.stat.exists
 
-    - name: Record unavailable Samba filesystem
-      ansible.builtin.set_fact:
-        samba_failure: "The expected Samba filesystem UUID is not available."
-      when: not samba_disk.stat.exists or not (samba_disk.stat.isblk | default(false))
+- name: Configure the Samba files share
+  when: not ansible_check_mode
+  block:
+    - name: Read existing Samba configuration
+      ansible.builtin.slurp:
+        src: /etc/samba/smb.conf
+      register: samba_config_file
 
-    - name: Report unavailable Samba filesystem
-      ansible.builtin.debug:
-        msg: "{{ samba_failure }} Skipping Samba setup."
-      when: samba_failure | length > 0
+    - name: Inspect effective Samba shares
+      ansible.builtin.command:
+        argv:
+          - testparm
+          - -s
+      register: samba_effective_config
+      changed_when: false
 
-    - name: Prepare and verify the Samba mount
-      when: samba_failure | length == 0
-      block:
-        - name: Check Samba filesystem type
-          ansible.builtin.command:
-            argv:
-              - blkid
-              - -s
-              - TYPE
-              - -o
-              - value
-              - "/dev/disk/by-uuid/{{ samba_disk_uuid }}"
-          register: samba_fs_type
-          changed_when: false
-          check_mode: false
+    - name: Refuse an unmanaged or ambiguous files share
+      ansible.builtin.assert:
+        that:
+          - samba_begin_markers | length == samba_end_markers | length
+          - samba_begin_markers | length <= 1
+          - samba_local_files_sections | length == samba_begin_markers | length
+          - samba_begin_markers | length == 1 or samba_effective_files_sections | length == 0
+        fail_msg: >-
+          A files share or managed block already exists in an
+          unexpected form; review the Samba configuration manually.
+      vars:
+        samba_config_text: "{{ samba_config_file.content | b64decode }}"
+        samba_begin_markers: "{{ samba_config_text | regex_findall('(?m)^# BEGIN ANSIBLE MANAGED FILES SHARE$') }}"
+        samba_end_markers: "{{ samba_config_text | regex_findall('(?m)^# END ANSIBLE MANAGED FILES SHARE$') }}"
+        samba_local_files_sections: "{{ samba_config_text | regex_findall('(?im)^\\s*\\[files\\]\\s*(?:[#;].*)?$') }}"
+        samba_effective_files_sections: "{{ samba_effective_config.stdout | regex_findall('(?im)^\\s*\\[files\\]\\s*$') }}"
 
-        - name: Require an ext4 Samba filesystem
-          ansible.builtin.assert:
-            that:
-              - samba_fs_type.stdout | trim == 'ext4'
-            fail_msg: "The expected Samba filesystem is not ext4."
+    - name: Add the validated files share
+      ansible.builtin.blockinfile:
+        path: /etc/samba/smb.conf
+        marker: "# {mark} ANSIBLE MANAGED FILES SHARE"
+        backup: true
+        validate: "testparm -s %s"
+        block: |
+          [files]
+             path = {{ samba_mount }}/shared
+             valid users = @sambashare
+             read only = no
+             guest ok = no
+             create mask = 0660
+             force create mode = 0660
+             directory mask = 2770
+             force directory mode = 2770
+      register: samba_share_config
 
-        - name: Inspect the Samba mount point
-          ansible.builtin.stat:
-            path: "{{ samba_mount }}"
-            follow: false
-          register: samba_mountpoint
+- name: Enable and start Samba with the verified mount
+  ansible.builtin.systemd_service:
+    name: smbd.service
+    enabled: true
+    state: started
+  when: not ansible_check_mode
 
-        - name: Reject a non-directory or symlink mount point
-          ansible.builtin.assert:
-            that:
-              - not samba_mountpoint.stat.exists or
-                (samba_mountpoint.stat.isdir | default(false) and
-                 not (samba_mountpoint.stat.islnk | default(false)))
-            fail_msg: "{{ samba_mount }} exists but is not a safe directory mount point."
+- name: Reload Samba after share configuration changes
+  ansible.builtin.systemd_service:
+    name: smbd.service
+    state: reloaded
+  when:
+    - not ansible_check_mode
+    - samba_share_config.changed
 
-        - name: Inspect any existing Samba mount
-          ansible.builtin.command:
-            argv:
-              - findmnt
-              - --noheadings
-              - --raw
-              - --mountpoint
-              - "{{ samba_mount }}"
-              - --output
-              - UUID,FSTYPE
-          register: samba_existing_mount
-          changed_when: false
-          failed_when: samba_existing_mount.rc not in [0, 1] or samba_existing_mount.stderr | trim | length > 0
-          check_mode: false
-
-        - name: Reject a different existing mount
-          ansible.builtin.assert:
-            that:
-              - samba_existing_mount.rc == 1 or
-                samba_existing_mount.stdout.split() ==
-                [samba_disk_uuid, 'ext4']
-            fail_msg: "{{ samba_mount }} is already mounted from an unexpected filesystem."
-
-        - name: Inspect existing persistent mount configuration
-          ansible.builtin.command:
-            argv:
-              - findmnt
-              - --fstab
-              - --noheadings
-              - --raw
-              - --mountpoint
-              - "{{ samba_mount }}"
-              - --output
-              - SOURCE,FSTYPE
-          register: samba_existing_fstab
-          changed_when: false
-          failed_when: samba_existing_fstab.rc not in [0, 1] or samba_existing_fstab.stderr | trim | length > 0
-          check_mode: false
-
-        - name: Reject conflicting persistent mount configuration
-          ansible.builtin.assert:
-            that:
-              - samba_existing_fstab.rc == 1 or
-                samba_existing_fstab.stdout_lines ==
-                ['UUID=' ~ samba_disk_uuid ~ ' ext4']
-            fail_msg: "An existing {{ samba_mount }} fstab entry needs manual review."
-
-        - name: Inspect files that an unmounted Samba directory would hide
-          ansible.builtin.find:
-            paths: "{{ samba_mount }}"
-            file_type: any
-            hidden: true
-            recurse: false
-          register: samba_existing_files
-          when:
-            - samba_mountpoint.stat.exists
-            - samba_existing_mount.rc == 1
-
-        - name: Refuse to hide existing files
-          ansible.builtin.assert:
-            that:
-              - samba_existing_files.matched == 0
-              - samba_existing_files.skipped_paths | default({}) | length == 0
-            fail_msg: "{{ samba_mount }} is not empty or could not be fully inspected."
-          when:
-            - samba_mountpoint.stat.exists
-            - samba_existing_mount.rc == 1
-
-        - name: Create the Samba mount point if absent
-          ansible.builtin.file:
-            path: "{{ samba_mount }}"
-            state: directory
-            owner: root
-            group: root
-            mode: '0755'
-          when: not samba_mountpoint.stat.exists
-
-        - name: Configure and mount the Samba filesystem
-          ansible.posix.mount:
-            path: "{{ samba_mount }}"
-            src: "UUID={{ samba_disk_uuid }}"
-            fstype: ext4
-            opts: defaults,nofail
-            state: mounted
-            backup: true
-          when: not ansible_check_mode or samba_mountpoint.stat.exists
-
-        - name: Report a partial mount preview
-          ansible.builtin.debug:
-            msg: "The mount cannot be previewed until {{ samba_mount }} actually exists."
-          when:
-            - ansible_check_mode
-            - not samba_mountpoint.stat.exists
-
-        - name: Verify the mounted Samba filesystem
-          ansible.builtin.command:
-            argv:
-              - findmnt
-              - --noheadings
-              - --raw
-              - --mountpoint
-              - "{{ samba_mount }}"
-              - --output
-              - UUID,FSTYPE
-          register: samba_final_mount
-          changed_when: false
-          when: not ansible_check_mode
-
-        - name: Confirm the mounted UUID and filesystem
-          ansible.builtin.assert:
-            that:
-              - samba_final_mount.stdout.split() ==
-                [samba_disk_uuid, 'ext4']
-            fail_msg: "{{ samba_mount }} is not mounted from the expected ext4 filesystem."
-          when: not ansible_check_mode
-
-        - name: Install Samba without automatically starting services
-          ansible.builtin.apt:
-            name: samba
-            state: present
-            update_cache: true
-            policy_rc_d: 101
-          when: not ansible_check_mode
-
-        - name: Create Samba systemd override directory
-          ansible.builtin.file:
-            path: /etc/systemd/system/smbd.service.d
-            state: directory
-            owner: root
-            group: root
-            mode: '0755'
-          when: not ansible_check_mode
-
-        - name: Require and verify the Samba mount before service startup
-          ansible.builtin.copy:
-            dest: /etc/systemd/system/smbd.service.d/storage.conf
-            owner: root
-            group: root
-            mode: '0644'
-            backup: true
-            content: |
-              [Unit]
-              RequiresMountsFor={{ samba_mount }}
-              BindsTo={{ samba_mount_unit }}
-              After={{ samba_mount_unit }}
-
-              [Service]
-              ExecStartPre=/bin/sh -c 'test "$(/usr/bin/findmnt -n -r -M {{ samba_mount }} -o UUID,FSTYPE)" = "{{ samba_disk_uuid }} ext4"'
-          register: samba_service_override
-          when: not ansible_check_mode
-
-        - name: Reload systemd after Samba override changes
-          ansible.builtin.systemd_service:
-            daemon_reload: true
-          when:
-            - not ansible_check_mode
-            - samba_service_override.changed
-
-        - name: Prepare shared directory and group
-          when: not ansible_check_mode
-          block:
-            - name: Ensure the Samba access group exists
-              ansible.builtin.group:
-                name: sambashare
-                state: present
-
-            - name: Require the existing administrator account
-              ansible.builtin.command:
-                argv:
-                  - getent
-                  - passwd
-                  - "{{ admin_user }}"
-              changed_when: false
-
-            - name: Add the administrator to the Samba access group
-              ansible.builtin.user:
-                name: "{{ admin_user }}"
-                groups:
-                  - sambashare
-                append: true
-
-            - name: Inspect the shared directory
-              ansible.builtin.stat:
-                path: "{{ samba_mount }}/shared"
-                follow: false
-              register: samba_shared_directory
-
-            - name: Require existing shared directory permissions to match
-              ansible.builtin.assert:
-                that:
-                  - >-
-                    not samba_shared_directory.stat.exists or
-                    (samba_shared_directory.stat.isdir | default(false) and
-                     not (samba_shared_directory.stat.islnk | default(false)) and
-                     samba_shared_directory.stat.pw_name | default('') == 'root' and
-                     samba_shared_directory.stat.gr_name | default('') == 'sambashare' and
-                     samba_shared_directory.stat.mode | default('') == '2770')
-                fail_msg: >-
-                  {{ samba_mount }}/shared already exists with unexpected type,
-                  ownership or permissions; inspect it before proceeding.
-
-            - name: Create the shared directory if absent
-              ansible.builtin.file:
-                path: "{{ samba_mount }}/shared"
-                state: directory
-                owner: root
-                group: sambashare
-                mode: '2770'
-              when: not samba_shared_directory.stat.exists
-
-        - name: Configure the Samba files share
-          when: not ansible_check_mode
-          block:
-            - name: Read existing Samba configuration
-              ansible.builtin.slurp:
-                src: /etc/samba/smb.conf
-              register: samba_config_file
-
-            - name: Inspect effective Samba shares
-              ansible.builtin.command:
-                argv:
-                  - testparm
-                  - -s
-              register: samba_effective_config
-              changed_when: false
-
-            - name: Refuse an unmanaged or ambiguous files share
-              ansible.builtin.assert:
-                that:
-                  - samba_begin_markers | length == samba_end_markers | length
-                  - samba_begin_markers | length <= 1
-                  - samba_local_files_sections | length == samba_begin_markers | length
-                  - samba_begin_markers | length == 1 or samba_effective_files_sections | length == 0
-                fail_msg: >-
-                  A files share or managed block already exists in an
-                  unexpected form; review the Samba configuration manually.
-              vars:
-                samba_config_text: "{{ samba_config_file.content | b64decode }}"
-                samba_begin_markers: "{{ samba_config_text | regex_findall('(?m)^# BEGIN ANSIBLE MANAGED FILES SHARE$') }}"
-                samba_end_markers: "{{ samba_config_text | regex_findall('(?m)^# END ANSIBLE MANAGED FILES SHARE$') }}"
-                samba_local_files_sections: "{{ samba_config_text | regex_findall('(?im)^\\s*\\[files\\]\\s*(?:[#;].*)?$') }}"
-                samba_effective_files_sections: "{{ samba_effective_config.stdout | regex_findall('(?im)^\\s*\\[files\\]\\s*$') }}"
-
-            - name: Add the validated files share
-              ansible.builtin.blockinfile:
-                path: /etc/samba/smb.conf
-                marker: "# {mark} ANSIBLE MANAGED FILES SHARE"
-                backup: true
-                validate: "testparm -s %s"
-                block: |
-                  [files]
-                     path = {{ samba_mount }}/shared
-                     valid users = @sambashare
-                     read only = no
-                     guest ok = no
-                     create mask = 0660
-                     force create mode = 0660
-                     directory mask = 2770
-                     force directory mode = 2770
-              register: samba_share_config
-
-        - name: Enable and start Samba with the verified mount
-          ansible.builtin.systemd_service:
-            name: smbd.service
-            enabled: true
-            state: started
-          when: not ansible_check_mode
-
-        - name: Reload Samba after share configuration changes
-          ansible.builtin.systemd_service:
-            name: smbd.service
-            state: reloaded
-          when:
-            - not ansible_check_mode
-            - samba_share_config.changed
-
-        - name: Report incomplete Samba configuration
-          ansible.builtin.debug:
-            msg: >-
-              Samba installation and its startup mount safeguard are in
-              place, and the files share configuration is present. Samba
-              accounts are managed manually. Firewall rules are managed by
-              the firewall phase. The smbd service is enabled and started.
-          when: not ansible_check_mode
-
-  rescue:
-    - name: Record Samba setup failure
-      ansible.builtin.set_fact:
-        samba_failure: >-
-          Samba setup failed at
-          {{ ansible_failed_task.name | default('an unknown task') }}.
-
-    - name: Report Samba setup failure
-      ansible.builtin.debug:
-        msg: "{{ samba_failure }} Continuing with other deployment phases."
-
+- name: Report incomplete Samba configuration
+  ansible.builtin.debug:
+    msg: >-
+      Samba installation and its startup mount safeguard are in
+      place, and the files share configuration is present. Samba
+      accounts are managed manually. Firewall rules are managed by
+      the firewall phase. The smbd service is enabled and started.
+  when: not ansible_check_mode

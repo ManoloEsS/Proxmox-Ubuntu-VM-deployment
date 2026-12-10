@@ -1,38 +1,12 @@
-- name: Initialize Gitea deployment status
-  ansible.builtin.set_fact:
-    gitea_failure: ""
+- name: Create Gitea data directory
+  ansible.builtin.file:
+    path: "{{ docker_root }}/gitea"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
 
-- name: Prepare Gitea
-  when: docker_ready | default(false) | bool
-  block:
-    - name: Create Gitea data directory
-      ansible.builtin.file:
-        path: "{{ docker_root }}/gitea"
-        state: directory
-        owner: root
-        group: root
-        mode: '0755'
-
-    - name: Setup Gitea container
-      ansible.builtin.debug:
-        msg: "Gitea deployment is not implemented."
-      tags: [never]
-
-  rescue:
-    - name: Record Gitea setup failure
-      ansible.builtin.set_fact:
-        gitea_failure: >-
-          Gitea setup failed at
-          {{ ansible_failed_task.name | default('an unknown task') }}:
-          {{ ansible_failed_result.msg | default('See the task output for details.') }}
-
-- name: Report Gitea deployment result
+- name: Setup Gitea container
   ansible.builtin.debug:
-    msg: >-
-      {{ gitea_failure if gitea_failure | length > 0 else
-         (('Gitea skipped: Docker setup failed.'
-           if docker_failure | default('') | length > 0 else
-           ('Gitea skipped: Docker was not verified in check mode.'
-            if ansible_check_mode else 'Gitea skipped: Docker is not ready.'))
-          if not (docker_ready | default(false) | bool) else
-          'Gitea data directory prepared; deployment is not implemented.') }}
+    msg: "Gitea deployment is not implemented."
+  tags: [never]
