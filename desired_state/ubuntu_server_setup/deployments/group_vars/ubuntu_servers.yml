@@ -22,3 +22,10 @@ firewall_rules:
 # SHA-256 of https://download.docker.com/linux/ubuntu/gpg (checked 2026-12-10).
 # A mismatch fails the Docker phase; review any key rotation before updating.
 docker_gpg_sha256: 1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570
+
+# Pi-hole (Docker, host networking). Enable per host in host_vars.
+pihole_enabled: false
+pihole_image: pihole/pihole:2026.11.0
+pihole_upstreams: [1.1.1.1, 1.0.0.1]
+pihole_dir: "{{ docker_root }}/pihole"
+pihole_data_dir: "{{ pihole_dir }}/etc-pihole"

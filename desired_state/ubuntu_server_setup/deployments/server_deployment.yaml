@@ -22,7 +22,7 @@
 
     - name: Import Pi-hole tasks
       ansible.builtin.import_tasks: tasks/pihole.yml
-      when: pihole_deploy_enabled | default(false) | bool
+      when: pihole_enabled | bool
       tags: [pihole]
 
   handlers:

@@ -1,22 +1,23 @@
-# Do not start until DNS, web firewall and resolver checks pass.
+# Managed by Ansible; changes here are overwritten.
 name: pihole
 
 services:
   pihole:
-    image: pihole/pihole:2026.11.0
+    image: {{ pihole_image }}
     network_mode: host
     restart: unless-stopped
     environment:
       FTLCONF_dns_listeningMode: ALL
-      FTLCONF_dns_upstreams: "1.1.1.1;1.0.0.1"
-      FTLCONF_webserver_port: "127.0.0.1:80"
+      FTLCONF_dns_upstreams: "{{ pihole_upstreams | join(';') }}"
+      # Loopback only until the web password is set and web access is enabled.
+      FTLCONF_webserver_port: "{{ '80,[::]:80' if pihole_enable_web_access | default(false) | bool else '127.0.0.1:80' }}"
       FTLCONF_dhcp_active: "false"
       FTLCONF_ntp_ipv4_active: "false"
       FTLCONF_ntp_ipv6_active: "false"
       FTLCONF_ntp_sync_active: "false"
     volumes:
       - type: bind
-        source: /srv/docker/pihole/etc-pihole
+        source: {{ pihole_data_dir }}
         target: /etc/pihole
         bind:
           create_host_path: false
