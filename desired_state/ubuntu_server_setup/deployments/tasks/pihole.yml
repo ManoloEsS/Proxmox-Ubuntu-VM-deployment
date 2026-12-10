@@ -1,10 +1,63 @@
-- name: Require a reviewed host resolver
-  ansible.builtin.assert:
-    that:
-      - pihole_resolver_reviewed | default(false) | bool
-    fail_msg: >-
-      Release the systemd-resolved stub and keep an independent host resolver
-      as described in the Pi-hole runbook, then set pihole_resolver_reviewed.
+# The server resolves through Cloudflare directly, not through its own Pi-hole,
+# so apt and image pulls keep working when Pi-hole is down.
+- name: Inspect Tailscale preferences
+  ansible.builtin.command:
+    argv: [tailscale, debug, prefs]
+  register: pihole_tailscale_prefs
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+# Otherwise Tailscale rewrites /etc/resolv.conf to use the tailnet DNS (Pi-hole).
+- name: Stop this host from using tailnet DNS
+  ansible.builtin.command:
+    argv: [tailscale, set, --accept-dns=false]
+  when:
+    - pihole_tailscale_prefs.rc == 0
+    - (pihole_tailscale_prefs.stdout | from_json).CorpDNS | default(false)
+
+- name: Point the host resolver at the upstream DNS servers
+  ansible.builtin.copy:
+    dest: /etc/resolv.conf
+    follow: false
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by Ansible; independent of Pi-hole, DHCP and Tailscale.
+      {% for server in pihole_upstreams %}
+      nameserver {{ server }}
+      {% endfor %}
+
+- name: Create the systemd-resolved drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# Frees port 53 for Pi-hole.
+- name: Disable the systemd-resolved stub listener
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/pihole.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by Ansible.
+      [Resolve]
+      DNSStubListener=no
+  notify: Restart systemd-resolved
+
+- name: Apply the resolver change before starting Pi-hole
+  ansible.builtin.meta: flush_handlers
+
+- name: Require working host DNS
+  ansible.builtin.command:
+    argv: [getent, hosts, download.docker.com]
+  changed_when: false
+  check_mode: false
 
 - name: Require the web password before enabling web access
   ansible.builtin.assert:
