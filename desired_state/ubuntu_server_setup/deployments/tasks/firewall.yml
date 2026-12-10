@@ -8,7 +8,7 @@
       community.general.ufw:
         rule: allow
         proto: tcp
-        src: 192.168.1.0/24
+        src: "{{ lan_subnet }}"
         port: '22'
 
     - name: Allow Tailscale SSH

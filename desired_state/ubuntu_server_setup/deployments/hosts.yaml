@@ -1,12 +1,12 @@
 all:
   children:
     ubuntu_servers:
-      hosts:
-        ubuntu-server:
-          ansible_host: 192.168.1.100
-          ansible_user: manoloess
-          samba_disk_uuid: a782e476-84fb-4c12-b067-08b985a74ef5
-        ubuntu-samba-test:
-          ansible_host: 192.168.1.58
-          ansible_user: manoloess
-          samba_disk_uuid: f405bec6-27aa-49c8-9cb4-08d587d57b7a
+      children:
+        prod:
+          hosts:
+            ubuntu-server:
+              ansible_host: 192.168.1.100
+        test:
+          hosts:
+            ubuntu-test:
+              ansible_host: 192.168.1.58

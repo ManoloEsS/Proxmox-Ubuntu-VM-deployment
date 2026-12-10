@@ -243,7 +243,7 @@
     rule: allow
     direction: in
     interface: "{{ pihole_lan_interface }}"
-    src: 192.168.1.0/24
+    src: "{{ lan_subnet }}"
     proto: "{{ item }}"
     port: '53'
   loop: [udp, tcp]
@@ -262,7 +262,7 @@
     rule: allow
     direction: in
     interface: "{{ pihole_lan_interface }}"
-    src: 192.168.1.0/24
+    src: "{{ lan_subnet }}"
     proto: tcp
     port: '80'
   when: pihole_enable_web_access | default(false) | bool

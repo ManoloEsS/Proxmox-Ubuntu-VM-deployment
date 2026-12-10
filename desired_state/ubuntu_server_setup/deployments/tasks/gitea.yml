@@ -7,7 +7,7 @@
   block:
     - name: Create Gitea data directory
       ansible.builtin.file:
-        path: /srv/docker/gitea
+        path: "{{ docker_root }}/gitea"
         state: directory
         owner: root
         group: root

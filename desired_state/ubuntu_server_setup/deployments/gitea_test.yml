@@ -1,5 +1,5 @@
 - name: Manage isolated Gitea test on VM 101
-  hosts: ubuntu-samba-test
+  hosts: ubuntu-test
   become: true
   gather_facts: false
 
@@ -14,7 +14,7 @@
     - name: Require the reviewed test VM
       ansible.builtin.assert:
         that:
-          - inventory_hostname == 'ubuntu-samba-test'
+          - inventory_hostname == 'ubuntu-test'
           - gitea_test_hostname.stdout | trim == 'ubuntu-samba-test'
         fail_msg: "This playbook is only for the reviewed VM 101 test."
 
@@ -28,7 +28,7 @@
       block:
         - name: Inspect the expected test user
           ansible.builtin.command:
-            argv: [id, "{{ item }}", manoloess]
+            argv: [id, "{{ item }}", "{{ admin_user }}"]
           loop: [-u, -g]
           register: gitea_test_ids
           changed_when: false
