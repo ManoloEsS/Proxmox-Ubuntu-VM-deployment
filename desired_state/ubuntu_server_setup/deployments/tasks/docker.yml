@@ -2,248 +2,70 @@
   ansible.builtin.package_facts:
     manager: auto
 
-- name: Identify packages requiring Docker compatibility review
-  ansible.builtin.set_fact:
-    docker_conflicting_packages: >-
-      {{ ['docker.io', 'docker-doc', 'docker-compose',
-          'docker-compose-v2', 'docker-buildx', 'podman-docker',
-          'containerd', 'runc']
-         | intersect(ansible_facts.packages.keys() | list) | sort }}
-
-- name: Require manual review of conflicting packages
+- name: Refuse packages that conflict with Docker's official packages
   ansible.builtin.assert:
     that:
-      - docker_conflicting_packages | length == 0
+      - docker_conflicts | length == 0
     fail_msg: >-
-      Review these installed packages before installing Docker's
-      official packages: {{ docker_conflicting_packages | join(', ') }}.
-      No packages were removed.
-
-- name: Configure Docker's APT repository
-  when: not ansible_check_mode
-  block:
-    - name: Gather operating system facts
-      ansible.builtin.setup:
-        gather_subset:
-          - min
-
-    - name: Require Ubuntu 24.04
-      ansible.builtin.assert:
-        that:
-          - ansible_facts.distribution == 'Ubuntu'
-          - ansible_facts.distribution_version == '24.04'
-          - ansible_facts.distribution_release == 'noble'
-        fail_msg: "Review Docker repository settings for this operating system."
-
-    - name: Read the package architecture
-      ansible.builtin.command:
-        argv:
-          - dpkg
-          - --print-architecture
-      register: docker_architecture
-      changed_when: false
-
-    - name: Check the legacy APT sources file
-      ansible.builtin.stat:
-        path: /etc/apt/sources.list
-      register: docker_legacy_sources
-
-    - name: Find existing Docker Ubuntu repository references
-      ansible.builtin.command:
-        argv: >-
-          {{ ['grep', '-rIlF', '--include=*.list',
-              '--include=*.sources', '--',
-              'download.docker.com/linux/ubuntu',
-              '/etc/apt/sources.list.d']
-             + (['/etc/apt/sources.list'] if docker_legacy_sources.stat.exists else []) }}
-      register: docker_existing_sources
-      changed_when: false
-      failed_when: docker_existing_sources.rc not in [0, 1]
-
-    - name: Refuse other Docker Ubuntu repository files
-      ansible.builtin.assert:
-        that:
-          - >-
-            docker_existing_sources.stdout_lines |
-            difference(['/etc/apt/sources.list.d/docker.sources']) |
-            length == 0
-        fail_msg: >-
-          An existing Docker Ubuntu repository needs manual review:
-          {{ docker_existing_sources.stdout_lines | join(', ') }}.
-
-    - name: Inspect the Docker repository file
-      ansible.builtin.stat:
-        path: /etc/apt/sources.list.d/docker.sources
-        follow: false
-      register: docker_source_file
-
-    - name: Require a regular repository file if present
-      ansible.builtin.assert:
-        that:
-          - not docker_source_file.stat.exists or
-            (docker_source_file.stat.isreg | default(false) and
-             not (docker_source_file.stat.islnk | default(false)) and
-             docker_source_file.stat.uid | default(-1) == 0 and
-             docker_source_file.stat.mode | default('') == '0644')
-        fail_msg: "The existing Docker repository path needs manual review."
-
-    - name: Read the existing Docker repository file
-      ansible.builtin.slurp:
-        src: /etc/apt/sources.list.d/docker.sources
-      register: docker_existing_source_content
-      when: docker_source_file.stat.exists
-
-    - name: Require existing repository contents to match
-      ansible.builtin.assert:
-        that:
-          - (docker_existing_source_content.content | b64decode | trim) == (docker_source_content | trim)
-        fail_msg: "The existing docker.sources differs; review it manually."
-      when: docker_source_file.stat.exists
-
-    - name: Inspect the Docker signing key
-      ansible.builtin.stat:
-        path: /etc/apt/keyrings/docker.asc
-        follow: false
-      register: docker_key_file
-
-    - name: Require a readable regular signing key if present
-      ansible.builtin.assert:
-        that:
-          - not docker_key_file.stat.exists or
-            (docker_key_file.stat.isreg | default(false) and
-             not (docker_key_file.stat.islnk | default(false)) and
-             docker_key_file.stat.uid | default(-1) == 0 and
-             docker_key_file.stat.mode | default('') == '0644')
-        fail_msg: "The existing Docker signing key needs manual review."
-
-    - name: Download Docker's signing key over HTTPS
-      ansible.builtin.uri:
-        url: https://download.docker.com/linux/ubuntu/gpg
-        return_content: true
-        status_code: 200
-      register: docker_downloaded_key
-
-    - name: Require an armored public key
-      ansible.builtin.assert:
-        that:
-          - docker_downloaded_key.content is match('^-----BEGIN PGP PUBLIC KEY BLOCK-----')
-        fail_msg: "The Docker HTTPS response is not an armored public key."
-
-    - name: Read the existing Docker signing key
-      ansible.builtin.slurp:
-        src: /etc/apt/keyrings/docker.asc
-      register: docker_existing_key_content
-      when: docker_key_file.stat.exists
-
-    - name: Require an existing key to match the HTTPS download
-      ansible.builtin.assert:
-        that:
-          - (docker_existing_key_content.content | b64decode) == docker_downloaded_key.content
-        fail_msg: "The existing Docker key differs; review it manually."
-      when: docker_key_file.stat.exists
-
-    - name: Inspect the APT keyrings directory
-      ansible.builtin.stat:
-        path: /etc/apt/keyrings
-        follow: false
-      register: docker_keyrings_dir
-
-    - name: Require a safe APT keyrings directory
-      ansible.builtin.assert:
-        that:
-          - not docker_keyrings_dir.stat.exists or
-            (docker_keyrings_dir.stat.isdir | default(false) and
-             not (docker_keyrings_dir.stat.islnk | default(false)))
-        fail_msg: "The APT keyrings path needs manual review."
-
-    - name: Create the APT keyrings directory if absent
-      ansible.builtin.file:
-        path: /etc/apt/keyrings
-        state: directory
-        owner: root
-        group: root
-        mode: '0755'
-      when: not docker_keyrings_dir.stat.exists
-
-    - name: Install Docker's signing key if absent
-      ansible.builtin.copy:
-        content: "{{ docker_downloaded_key.content }}"
-        dest: /etc/apt/keyrings/docker.asc
-        owner: root
-        group: root
-        mode: '0644'
-      register: docker_key_install
-      when: not docker_key_file.stat.exists
-
-    - name: Install Docker's repository if absent
-      ansible.builtin.copy:
-        content: "{{ docker_source_content }}"
-        dest: /etc/apt/sources.list.d/docker.sources
-        owner: root
-        group: root
-        mode: '0644'
-      register: docker_source_install
-      when: not docker_source_file.stat.exists
-
-    - name: Refresh APT metadata after adding the key or repository
-      ansible.builtin.apt:
-        update_cache: true
-      when: >-
-        (docker_source_install.changed | default(false)) or
-        (docker_key_install.changed | default(false))
+      Review these installed packages before installing Docker's official
+      packages: {{ docker_conflicts | join(', ') }}. No packages were removed.
   vars:
-    docker_source_content: |
-      Types: deb
-      URIs: https://download.docker.com/linux/ubuntu
-      Suites: noble
-      Components: stable
-      Architectures: {{ docker_architecture.stdout | trim }}
-      Signed-By: /etc/apt/keyrings/docker.asc
+    docker_conflicts: >-
+      {{ ['docker.io', 'docker-doc', 'docker-compose', 'docker-compose-v2',
+          'docker-buildx', 'podman-docker', 'containerd', 'runc']
+         | intersect(ansible_facts.packages.keys() | list) | sort }}
 
-- name: Install Docker Engine and Compose without removing packages
+- name: Gather distribution facts
+  ansible.builtin.setup:
+    gather_subset: [min]
+
+- name: Ensure deb822 repository support is installed
   ansible.builtin.apt:
-    name:
-      - docker-ce
-      - docker-ce-cli
-      - containerd.io
-      - docker-buildx-plugin
-      - docker-compose-plugin
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
-    force_apt_get: true
-    fail_on_autoremove: true
-  when: not ansible_check_mode
+    pkg: python3-debian
 
-- name: Enable and start the Docker service
-  ansible.builtin.systemd_service:
-    name: docker.service
-    enabled: true
-    state: started
-  when: not ansible_check_mode
+- name: Install Docker's signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    checksum: "sha256:{{ docker_gpg_sha256 }}"
+    owner: root
+    group: root
+    mode: '0644'
 
-- name: Verify the Docker client and daemon respond
-  ansible.builtin.command:
-    argv:
-      - docker
-      - version
-  changed_when: false
-  when: not ansible_check_mode
+- name: Add Docker's APT repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/ubuntu
+    suites: "{{ ansible_facts.distribution_release }}"
+    components: stable
+    signed_by: /etc/apt/keyrings/docker.asc
+  register: docker_repository
 
-- name: Verify the Docker Compose plugin
-  ansible.builtin.command:
-    argv:
-      - docker
-      - compose
-      - version
-  changed_when: false
-  when: not ansible_check_mode
+# In check mode a newly added repository does not exist yet, so the packages
+# cannot be resolved; skip the rest of the phase only in that case.
+- name: Install and start Docker
+  when: not (ansible_check_mode and docker_repository is changed)
+  block:
+    - name: Install Docker Engine and Compose
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        update_cache: "{{ docker_repository is changed }}"
+        fail_on_autoremove: true
 
-- name: Report Docker installation status
-  ansible.builtin.debug:
-    msg: >-
-      Docker package inspection passed. {{ 'The repository was not
-      configured and Docker was not installed in check mode.'
-      if ansible_check_mode else
-      'Docker is enabled and running; the daemon and Compose commands
-      responded. No container runtime test was run by this playbook.' }}
+    - name: Enable and start Docker
+      ansible.builtin.systemd_service:
+        name: docker.service
+        enabled: true
+        state: started
+
+    - name: Verify the Docker Compose plugin
+      ansible.builtin.command:
+        argv: [docker, compose, version]
+      changed_when: false
+      check_mode: false
