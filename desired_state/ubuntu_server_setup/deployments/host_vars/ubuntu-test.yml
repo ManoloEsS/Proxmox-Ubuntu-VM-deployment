@@ -1,3 +1,4 @@
 samba_disk_uuid: f405bec6-27aa-49c8-9cb4-08d587d57b7a
 pihole_enabled: true
 gitea_enabled: true
+tailscale_enabled: false
