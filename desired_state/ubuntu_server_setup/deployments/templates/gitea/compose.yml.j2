@@ -1,0 +1,25 @@
+# Managed by Ansible; changes here are overwritten.
+name: gitea
+services:
+  gitea:
+    image: {{ gitea_image }}
+    # Host networking keeps Gitea behind UFW like the other services.
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      USER_UID: "{{ gitea_uid }}"
+      USER_GID: "{{ gitea_gid }}"
+      # Port for the container's OpenSSH; 22 is the host's own SSH.
+      SSH_LISTEN_PORT: "{{ gitea_ssh_port }}"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__HTTP_PORT: "{{ gitea_http_port }}"
+      GITEA__server__DOMAIN: "{{ gitea_domain }}"
+      GITEA__server__SSH_DOMAIN: "{{ gitea_domain }}"
+      GITEA__server__SSH_PORT: "{{ gitea_ssh_port }}"
+      GITEA__server__ROOT_URL: "http://{{ gitea_domain }}:{{ gitea_http_port }}/"
+    volumes:
+      - type: bind
+        source: {{ gitea_data_dir }}
+        target: /data
+        bind:
+          create_host_path: false

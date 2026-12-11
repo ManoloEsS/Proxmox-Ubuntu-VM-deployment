@@ -18,6 +18,7 @@
 
     - name: Import Gitea tasks
       ansible.builtin.import_tasks: tasks/gitea.yml
+      when: gitea_enabled | bool
       tags: [gitea]
 
     - name: Import Pi-hole tasks

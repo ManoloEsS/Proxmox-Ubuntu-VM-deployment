@@ -1,12 +1,73 @@
-- name: Create Gitea data directory
+- name: Look up the account that owns Gitea data
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ admin_user }}"
+
+- name: Set the Gitea data owner
+  ansible.builtin.set_fact:
+    gitea_uid: "{{ ansible_facts.getent_passwd[admin_user][1] }}"
+    gitea_gid: "{{ ansible_facts.getent_passwd[admin_user][2] }}"
+
+- name: Inspect the existing Gitea project
+  ansible.builtin.command:
+    argv: [docker, ps, -aq, --filter, label=com.docker.compose.project=gitea]
+  register: gitea_project
+  changed_when: false
+  check_mode: false
+
+# With host networking a port conflict makes Gitea crash-loop instead of
+# failing clearly, so check before the first start.
+- name: Require free web and SSH ports for a new project
+  when: gitea_project.stdout | length == 0
+  block:
+    - name: Inspect web and SSH listeners
+      ansible.builtin.command:
+        argv: [ss, -H, -lnt, '( sport = :{{ gitea_http_port }} or sport = :{{ gitea_ssh_port }} )']
+      register: gitea_listeners
+      changed_when: false
+      check_mode: false
+
+    - name: Require the Gitea ports to be free
+      ansible.builtin.assert:
+        that:
+          - gitea_listeners.stdout | trim | length == 0
+        fail_msg: >-
+          Port {{ gitea_http_port }} or {{ gitea_ssh_port }} is already in use.
+          No existing service was stopped.
+
+- name: Create the Gitea directory
   ansible.builtin.file:
-    path: "{{ docker_root }}/gitea"
+    path: "{{ gitea_dir }}"
     state: directory
     owner: root
     group: root
     mode: '0755'
 
-- name: Setup Gitea container
-  ansible.builtin.debug:
-    msg: "Gitea deployment is not implemented."
-  tags: [never]
+- name: Create the Gitea data directory
+  ansible.builtin.file:
+    path: "{{ gitea_data_dir }}"
+    state: directory
+    owner: "{{ gitea_uid }}"
+    group: "{{ gitea_gid }}"
+    mode: '0750'
+
+- name: Install the Gitea Compose file
+  ansible.builtin.template:
+    src: gitea/compose.yml.j2
+    dest: "{{ gitea_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: '0644'
+  register: gitea_compose
+
+# In check mode a new Compose file does not exist yet.
+- name: Start Gitea
+  community.docker.docker_compose_v2:
+    project_src: "{{ gitea_dir }}"
+    state: present
+    pull: missing
+    build: never
+    remove_orphans: false
+    wait: true
+    wait_timeout: 120
+  when: not (ansible_check_mode and gitea_compose is changed)
