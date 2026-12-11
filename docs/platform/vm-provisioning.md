@@ -1,6 +1,6 @@
 # Ubuntu Server VM provisioning and access
 
-This document records VM allocation, cloud-init provisioning and initial access before Ansible configuration. For hypervisor installation and storage, see [Proxmox](../proxmox/01_proxmox.md). For the separate Samba test VM and its observed tests, see [Samba test VM](07_samba-test-vm.md).
+This document records VM allocation, cloud-init provisioning and initial access before Ansible configuration. For hypervisor installation and storage, see [Proxmox](proxmox.md). For the separate Samba test VM and its observed tests, see [Samba test VM](../../desired_state/ubuntu_server_setup/07_samba-test-vm.md).
 
 ## 5. Homelab networking and addressing
 

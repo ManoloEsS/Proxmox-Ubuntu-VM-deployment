@@ -3,7 +3,7 @@
 The bootstrap playbook has been implemented and run on VM 100. The application
 deployment playbook has partial firewall and Samba storage tasks; the services
 are not fully configured. Complete the access checks in
-[VM provisioning](06_vm-provisioning.md) first.
+[VM provisioning](../../docs/platform/vm-provisioning.md) first.
 
 ## 8. Ansible configuration management
 

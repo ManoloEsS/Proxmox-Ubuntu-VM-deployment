@@ -165,7 +165,7 @@ Recorded storage output from the initial SSD setup, before the backup HDD was ad
 The 1 TB WDC HDD was repurposed as unencrypted ext4 directory storage named
 `backup-hdd`, mounted at `/mnt/pve/backup-hdd`. It is dedicated to Proxmox
 backups, not VM disks. Selected files from its former encrypted filesystem were
-copied to N9 before the disk was wiped. See [Backup setup](backup_setup.md) for
+copied to N9 before the disk was wiped. See [Backup setup](backups.md) for
 the schedule, retention, verification and limitations.
 
 ## 5. Homelab networking and addressing
@@ -254,7 +254,7 @@ Reserve approximately 3 GiB for Proxmox. Running all proposed guests would reser
 VM 100 is backed up to the 1 TB `backup-hdd` on Monday and Thursday, with
 retention set to keep the last two backups. A manual backup and initial restore
 test have been performed. Arrange an additional off-host copy and continue
-testing restores as services and data are added. See [Backup setup](backup_setup.md).
+testing restores as services and data are added. See [Backup setup](backups.md).
 
 ### Future infrastructure as code
 
