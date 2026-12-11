@@ -2,7 +2,7 @@
 
 Git hosting with host networking, web on 3000 and Git SSH on 222.
 
-Code: `desired_state/ubuntu_server_setup/deployments/tasks/gitea.yml`
+Code: `server_setup/tasks/gitea.yml`
 
 ## Purpose
 

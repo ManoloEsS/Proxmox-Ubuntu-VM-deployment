@@ -2,7 +2,7 @@
 
 Base packages, QEMU guest agent and Tailscale, before any service is deployed.
 
-Code: `desired_state/ubuntu_server_setup/deployments/bootstrap.yml`
+Code: `server_setup/bootstrap.yml`
 
 ## Purpose
 

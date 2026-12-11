@@ -2,7 +2,7 @@
 
 Docker's apt repository with a pinned key, and the Engine packages.
 
-Code: `desired_state/ubuntu_server_setup/deployments/tasks/docker.yml`
+Code: `server_setup/tasks/docker.yml`
 
 ## Purpose
 

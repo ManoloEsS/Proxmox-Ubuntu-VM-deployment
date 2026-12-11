@@ -2,7 +2,7 @@
 
 LAN and tailnet DNS filtering, the host resolver design and web access.
 
-Code: `desired_state/ubuntu_server_setup/deployments/tasks/pihole.yml`
+Code: `server_setup/tasks/pihole.yml`
 
 ## Purpose
 

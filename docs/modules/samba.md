@@ -2,7 +2,7 @@
 
 Data disk guards, mount, the [files] share and tying smbd to the mount.
 
-Code: `desired_state/ubuntu_server_setup/deployments/tasks/samba.yml`
+Code: `server_setup/tasks/samba.yml`
 
 ## Purpose
 

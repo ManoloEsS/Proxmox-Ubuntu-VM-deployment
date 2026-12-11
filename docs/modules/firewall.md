@@ -2,7 +2,7 @@
 
 One UFW rule list for every host service; Docker and Tailscale caveats.
 
-Code: `desired_state/ubuntu_server_setup/deployments/tasks/firewall.yml`
+Code: `server_setup/tasks/firewall.yml`
 
 ## Purpose
 

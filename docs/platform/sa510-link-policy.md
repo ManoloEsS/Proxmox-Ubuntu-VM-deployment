@@ -36,7 +36,7 @@ while waiting for device events.
 
 ## Ansible deployment
 
-The dedicated playbook and source files are in `deployments/`. They target
+The dedicated playbook and source files are in `proxmox_setup/`. They target
 the Ansible host `pve` and this specific SSD serial; do not apply them to other
 hosts without reviewing the device identity and configuration. The playbook
 checks the by-id device exists, installs the helper, service and rule, enables
@@ -49,7 +49,7 @@ Proxmox host and `manoloess` has sudo access:
 ```bash
 mise exec -- ansible-playbook \
   -i 'pve,' -u manoloess --ask-become-pass --check \
-  desired_state/proxmox/deployments/sa510-link-policy.yml
+  proxmox_setup/sa510-link-policy.yml
 ```
 
 After reviewing the preview, omit `--check` to apply. Check mode cannot create

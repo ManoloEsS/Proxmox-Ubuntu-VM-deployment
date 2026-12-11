@@ -3,7 +3,7 @@
 Every command and manual step, in order, to go from bare hardware to a
 running server. Explanations live in the module docs; this guide only links to them.
 
-<!-- Commands are run from desired_state/ubuntu_server_setup/deployments unless stated. -->
+<!-- Commands are run from server_setup/ unless stated. -->
 
 ## Before you start
 
