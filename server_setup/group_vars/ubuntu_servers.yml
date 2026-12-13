@@ -1,7 +1,9 @@
-ansible_user: manoloess
+# Non-root account created by cloud-init. Ansible connects as it and uses
+# sudo (become) for root; services are set up for it.
+admin_user: manoloess
+ansible_user: "{{ admin_user }}"
 
 lan_subnet: 192.168.1.0/24
-admin_user: manoloess
 docker_root: /srv/docker
 samba_mount: /srv/files
 # systemd mount unit name for samba_mount (/srv/files -> srv-files.mount)
