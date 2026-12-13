@@ -51,7 +51,8 @@ After completing this module, an administrator should be able to:
 Complete these modules first:
 
 - [Ubuntu Server Installation](02-install-ubuntu-server.md)
-- [Linux Baseline, Access, and Firewall](03-linux-baseline-access-and-firewall.md)
+- [Linux Baseline, Access, and
+  Firewall](03-linux-baseline-access-and-firewall.md)
 - [Networking, DNS, and Router Configuration](04-networking-dns-and-router.md)
 - [SSH and Tailscale](05-ssh-and-tailscale.md)
 - [Docker Host](06-docker-host.md)
@@ -1304,4 +1305,5 @@ This module is complete when:
 - Incident records can be completed without exposing secrets.
 - Sanitized troubleshooting evidence has been captured.
 
-Optional home-lab extensions are discussed in the project overview; a separate extensions document has not yet been created.
+Optional home-lab extensions are discussed in the project overview; a separate
+extensions document has not yet been created.

@@ -50,7 +50,8 @@ After completing this module, an administrator should be able to:
 Complete these modules first:
 
 - [Ubuntu Server Installation](02-install-ubuntu-server.md)
-- [Linux Baseline, Access, and Firewall](03-linux-baseline-access-and-firewall.md)
+- [Linux Baseline, Access, and
+  Firewall](03-linux-baseline-access-and-firewall.md)
 - [Networking, DNS, and Router Configuration](04-networking-dns-and-router.md)
 - [SSH and Tailscale](05-ssh-and-tailscale.md)
 - [Docker Host](06-docker-host.md)
@@ -631,9 +632,11 @@ sudo umount /mnt/n9
 
 For a persistent local mount, add an entry to `/etc/fstab`:
 
+<!-- markdownlint-disable MD013 -->
 ```text
 //<SERVER_LAN_IP>/files /mnt/n9 cifs credentials=/home/<CLIENT_USER>/.smb-credentials,uid=<CLIENT_UID>,gid=<CLIENT_GID>,vers=3.1.1,_netdev,x-systemd.automount,nofail,nosuid,nodev,noexec 0 0
 ```
+<!-- markdownlint-enable MD013 -->
 
 Validate the entry:
 

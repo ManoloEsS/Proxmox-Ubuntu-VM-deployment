@@ -1,0 +1,19 @@
+# Markdown lint settings; run `mise exec -- markdownlint-cli2` from the repo root.
+config:
+  default: true
+  # 80 columns; tables cannot wrap and long URLs (no spaces) are allowed.
+  MD013:
+    line_length: 80
+    tables: false
+    stern: true
+  # Headings such as "Verify" repeat under different parents.
+  MD024:
+    siblings_only: true
+  # Table pipe spacing is not enforced.
+  MD060: false
+globs:
+  - "**/*.md"
+ignores:
+  - ".jj/**"
+  - ".git/**"
+  - "node_modules/**"

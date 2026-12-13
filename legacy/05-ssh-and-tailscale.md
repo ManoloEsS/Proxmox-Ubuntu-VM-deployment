@@ -42,8 +42,8 @@ After completing this module, an administrator should be able to:
 | Tailscale account         | Authorize server and clients       |
 | Second computer or device | Test local and remote access       |
 
-The server should already have the baseline firewall policy from
-[Linux Baseline, Access, and Firewall](03-linux-baseline-access-and-firewall.md).
+The server should already have the baseline firewall policy from [Linux
+Baseline, Access, and Firewall](03-linux-baseline-access-and-firewall.md).
 
 ## Administration Model
 

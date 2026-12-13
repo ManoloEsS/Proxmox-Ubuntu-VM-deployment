@@ -44,10 +44,11 @@ handling and behavior when Tailscale is unavailable remain to be decided.
 ## Isolated VM 101 test preparation
 
 `deployments/files/gitea/compose.test.yml` is a **test-only configuration**,
-managed separately from the production deployment playbook. It follows the legacy rootful Docker image,
-SQLite and bind-mounted `/data` approach, but publishes web and SSH only on
-IPv4 loopback at host ports 13000 and 12222. Web setup would use an SSH tunnel;
-the test deliberately does not establish LAN or Tailscale access.
+managed separately from the production deployment playbook. It follows the
+legacy rootful Docker image, SQLite and bind-mounted `/data` approach, but
+publishes web and SSH only on IPv4 loopback at host ports 13000 and 12222. Web
+setup would use an SSH tunnel; the test deliberately does not establish LAN or
+Tailscale access.
 
 The candidate image is `gitea/gitea:28.4.0`: GitHub listed `v28.4.0` as the
 latest Gitea release, and Docker Hub listed the matching multi-platform tag
@@ -66,16 +67,15 @@ advertised SSH port as 12222; production is still planned for port 222 and
 installation wizard and database create persistent data, so preserve it until
 the user approves cleanup.
 
-A read-only listener check on VM 101 found no TCP listeners on ports 3000,
-222, 13000 or 12222 at that time; this does not reserve them. VM 101's
-Compose CLI accepted the test configuration, but that does not validate
-startup or isolation. The existing `/srv/docker/gitea` was empty, the
-`data-test` directory was absent, and no `gitea-test` Compose containers
-were listed. Recheck before making changes. Docker
-documents that localhost-published ports could be accessible from the same
-layer-2 network in versions older than 28.0.0; VM 101's daemon reported
-Docker 29.10.1 on this check. Loopback publication is not a substitute for checking
-Docker direct-routing and firewall configuration.
+A read-only listener check on VM 101 found no TCP listeners on ports 3000, 222,
+13000 or 12222 at that time; this does not reserve them. VM 101's Compose CLI
+accepted the test configuration, but that does not validate startup or
+isolation. The existing `/srv/docker/gitea` was empty, the `data-test` directory
+was absent, and no `gitea-test` Compose containers were listed. Recheck before
+making changes. Docker documents that localhost-published ports could be
+accessible from the same layer-2 network in versions older than 28.0.0; VM 101's
+daemon reported Docker 29.10.1 on this check. Loopback publication is not a
+substitute for checking Docker direct-routing and firewall configuration.
 
 With user approval, a one-off Ansible run on VM 101 rechecked the VM and UID,
 unoccupied ports, absent test project and paths, Docker daemon version and
@@ -142,9 +142,12 @@ fresh-resource creation and failure paths have not been exercised. It is
 not a production Gitea deployment and does not configure production firewall,
 URLs or registration.
 
-References: [Gitea Docker installation](https://docs.gitea.com/installation/install-with-docker),
-[Gitea server settings](https://docs.gitea.com/administration/config-cheat-sheet#server-server),
-and [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+References: [Gitea Docker
+installation](https://docs.gitea.com/installation/install-with-docker), [Gitea
+server
+settings](https://docs.gitea.com/administration/config-cheat-sheet#server-server),
+and [Docker port
+publishing](https://docs.docker.com/engine/network/port-publishing/).
 
 The historical [Gitea plan](../../legacy_desired_state/08-gitea-git-service.md)
 is a reference, not a verified deployment.

@@ -51,7 +51,8 @@ After completing this module, an administrator should be able to:
 Complete these modules first:
 
 - [Ubuntu Server Installation](02-install-ubuntu-server.md)
-- [Linux Baseline, Access, and Firewall](03-linux-baseline-access-and-firewall.md)
+- [Linux Baseline, Access, and
+  Firewall](03-linux-baseline-access-and-firewall.md)
 - [Networking, DNS, and Router Configuration](04-networking-dns-and-router.md)
 - [SSH and Tailscale](05-ssh-and-tailscale.md)
 - [Docker Host](06-docker-host.md)

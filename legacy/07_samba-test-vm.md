@@ -42,8 +42,11 @@ physical storage; monitor capacity.
    full clone before its first boot:
 
    ```bash
-   sudo /usr/sbin/qm clone 9000 101 --name ubuntu-samba-test --full 1 --storage vm-storage
-   sudo /usr/sbin/qm set 101 --ciuser manoloess --sshkeys /home/manoloess/vm-101-ssh-key.pub --ipconfig0 ip=dhcp --onboot 0
+   sudo /usr/sbin/qm clone 9000 101 --name ubuntu-samba-test --full 1 \
+     --storage vm-storage
+   sudo /usr/sbin/qm set 101 --ciuser manoloess \
+     --sshkeys /home/manoloess/vm-101-ssh-key.pub \
+     --ipconfig0 ip=dhcp --onboot 0
    sudo /usr/sbin/qm resize 101 scsi0 16G
    sudo /usr/sbin/qm set 101 --scsi1 vm-storage:2
    sudo /usr/sbin/qm config 101
@@ -61,7 +64,8 @@ physical storage; monitor capacity.
    added on this test VM:
 
    ```bash
-   echo 'manoloess ALL=(ALL:ALL) PASSWD:ALL' | sudo tee /etc/sudoers.d/99-manoloess-password >/dev/null
+   echo 'manoloess ALL=(ALL:ALL) PASSWD:ALL' |
+     sudo tee /etc/sudoers.d/99-manoloess-password >/dev/null
    sudo chmod 0440 /etc/sudoers.d/99-manoloess-password
    sudo visudo -cf /etc/sudoers
    sudo -k
@@ -99,7 +103,8 @@ without it, the play targets both hosts. Confirm that the host-specific
 From the project root on the main PC:
 
 ```bash
-ansible -i desired_state/ubuntu_server_setup/deployments/hosts.yaml ubuntu-samba-test -m ping
+ansible -i desired_state/ubuntu_server_setup/deployments/hosts.yaml \
+  ubuntu-samba-test -m ping
 ansible-playbook -i desired_state/ubuntu_server_setup/deployments/hosts.yaml \
   --limit ubuntu-samba-test --check --ask-become-pass \
   desired_state/ubuntu_server_setup/deployments/server_deployment.yaml
@@ -109,12 +114,12 @@ ansible-playbook -i desired_state/ubuntu_server_setup/deployments/hosts.yaml \
 ```
 
 The `--ask-become-pass` option prompts for the VM's sudo password; the
-deployment playbook no longer prompts on its own. Alternatively, for an
-approved unattended run, Ansible can read a temporary protected password file
-with `--become-password-file`. Never put the password in Git or CLI arguments;
-remove the file immediately after the approved run. The bootstrap playbook has
-its own existing prompt and has not been changed. Check mode is a partial preview:
-it did not create and mount `/srv/files`, install Samba, or test the service
+deployment playbook no longer prompts on its own. Alternatively, for an approved
+unattended run, Ansible can read a temporary protected password file with
+`--become-password-file`. Never put the password in Git or CLI arguments; remove
+the file immediately after the approved run. The bootstrap playbook has its own
+existing prompt and has not been changed. Check mode is a partial preview: it
+did not create and mount `/srv/files`, install Samba, or test the service
 override. A normal run also configures/enables UFW and creates Gitea/Pi-hole
 data directories. Keep an existing SSH session and the Proxmox console
 available; verify a new connection after firewall changes.
@@ -235,7 +240,8 @@ When ready to deploy to VM 100:
 
 1. Confirm VM 100's SSH and sudo access, `/srv/files` state, the identity and
    UUID of its attached 100 GiB disk, the existing Samba configuration and
-   membership of `sambashare`. Do not reuse VM 101's UUID or assume device names.
+   membership of `sambashare`. Do not reuse VM 101's UUID or assume device
+   names.
 2. Review the playbook and inventory, preview where practical, and target only
    `ubuntu-server`. The normal run changes UFW, mounts storage, installs Samba,
    prepares the share and explicitly enables/starts `smbd`. It also creates
@@ -243,9 +249,10 @@ When ready to deploy to VM 100:
 3. Create the Samba account manually only after checking it does not already
    exist; use the account procedure above. Confirm the intended passwords
    privately. The playbook does not provision or reset Samba passwords.
-4. Verify the mounted UUID, `smbd` status, effective share settings and firewall;
-   test an authenticated LAN connection and file access. Confirm the intended
-   Tailscale policy and test it when practical; until then it is unverified.
+4. Verify the mounted UUID, `smbd` status, effective share settings and
+   firewall; test an authenticated LAN connection and file access. Confirm the
+   intended Tailscale policy and test it when practical; until then it is
+   unverified.
 5. At the first production backups, confirm both `scsi0` and `scsi1` are
    included and perform an isolated restore test of the VM and shared files.
    Keep an independent off-host copy of important data. A backup job or a

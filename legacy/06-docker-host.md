@@ -47,7 +47,8 @@ After completing this module, an administrator should be able to:
 Complete these modules first:
 
 - [Ubuntu Server Installation](02-install-ubuntu-server.md)
-- [Linux Baseline, Access, and Firewall](03-linux-baseline-access-and-firewall.md)
+- [Linux Baseline, Access, and
+  Firewall](03-linux-baseline-access-and-firewall.md)
 - [Networking, DNS, and Router Configuration](04-networking-dns-and-router.md)
 - [SSH and Tailscale](05-ssh-and-tailscale.md)
 
@@ -152,7 +153,8 @@ packages. Remove conflicting packages only if they are installed and are not
 required for another workload:
 
 ```bash
-sudo apt remove docker.io docker-doc docker-compose podman-docker containerd runc
+sudo apt remove docker.io docker-doc docker-compose podman-docker \
+  containerd runc
 ```
 
 Removing packages is a change to the host. Review the package list before
@@ -193,7 +195,8 @@ Add the Docker repository:
 
 ```bash
 echo \
-  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
+  "deb [arch=$(dpkg --print-architecture) \
+  signed-by=/etc/apt/keyrings/docker.asc] \
   https://download.docker.com/linux/ubuntu \
   $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
   sudo tee /etc/apt/sources.list.d/docker.list > /dev/null

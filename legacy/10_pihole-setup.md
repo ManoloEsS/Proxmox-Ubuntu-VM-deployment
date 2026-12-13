@@ -56,14 +56,14 @@ has not yet been re-tested after the later LAN-test recreation.
 The chosen image version is `pihole/pihole:2026.11.0`, the latest published
 Docker release checked on 2026-12-08. Docker Hub showed that version tag and
 `latest` pointing to the same multi-platform image-index digest at the time:
-`sha256:66c798d79a95c2691f280329c3611dba1746117c61c9f331907ca35a06a52778`.
-The image was pulled for the VM 101 test; the production deployment has not
-been run. A version tag is more
-predictable than `latest` but is not inherently immutable; the digest is
-recorded for verification, not configured as a digest pin. Review
-upstream security releases and deliberately update the selected version.
-See the [release notes](https://github.com/pi-hole/docker-pi-hole/releases/tag/2026.11.0)
-and [Docker tags](https://hub.docker.com/r/pihole/pihole/tags).
+`sha256:66c798d79a95c2691f280329c3611dba1746117c61c9f331907ca35a06a52778`. The
+image was pulled for the VM 101 test; the production deployment has not been
+run. A version tag is more predictable than `latest` but is not inherently
+immutable; the digest is recorded for verification, not configured as a digest
+pin. Review upstream security releases and deliberately update the selected
+version. See the [release
+notes](https://github.com/pi-hole/docker-pi-hole/releases/tag/2026.11.0) and
+[Docker tags](https://hub.docker.com/r/pihole/pihole/tags).
 
 The proposed Gitea records are `git.home.arpa` for the server's LAN address
 and `git-tail.home.arpa` for its Tailscale address. DNS availability, client
@@ -97,10 +97,11 @@ timezone.
 
 ### Deployment procedure
 
-Use the [legacy Pi-hole guide](../../legacy_desired_state/09-pihole-dns-service.md)
-as the baseline, with the decisions and safeguards in this document taking
-precedence. In particular, do not use the legacy plaintext password file or
-change the server's own resolver to Pi-hole as part of initial deployment.
+Use the [legacy Pi-hole
+guide](../../legacy_desired_state/09-pihole-dns-service.md) as the baseline,
+with the decisions and safeguards in this document taking precedence. In
+particular, do not use the legacy plaintext password file or change the server's
+own resolver to Pi-hole as part of initial deployment.
 
 1. Inspect the target's existing resolver, firewall, port 53 and port 80
    listeners, Compose projects and persistent paths. Record the exact
@@ -190,18 +191,21 @@ first run from the project root is:
 ```bash
 ansible-playbook -i desired_state/ubuntu_server_setup/deployments/hosts.yaml \
   --limit ubuntu-server --ask-become-pass \
-  -e '{"pihole_deploy_enabled":true,"pihole_lan_interface":"<LAN_INTERFACE>","pihole_access_reviewed":true,"pihole_resolver_reviewed":true}' \
+  -e '{"pihole_deploy_enabled":true,"pihole_access_reviewed":true}' \
+  -e '{"pihole_lan_interface":"<LAN_INTERFACE>"}' \
+  -e '{"pihole_resolver_reviewed":true}' \
   desired_state/ubuntu_server_setup/deployments/server_deployment.yaml
 ```
 
 Replace `<LAN_INTERFACE>` with the reviewed interface. This is the full
-deployment playbook, not a Pi-hole-only run. For the later web-access run,
-use the same reviewed variables and add `"pihole_enable_web_access":true`
-and `"pihole_web_password_configured":true` to the JSON object. A subsequent enabled run can start a manually stopped
-container and can recreate the Compose-managed container if its configuration
-differs; the data bind mount is retained. If the phase fails after making
-changes, it records the failure but does not automatically undo firewall
-rules, files or containers. Inspect the state before recovery.
+deployment playbook, not a Pi-hole-only run. For the later web-access run, use
+the same reviewed variables and add `"pihole_enable_web_access":true` and
+`"pihole_web_password_configured":true` to the JSON object. A subsequent enabled
+run can start a manually stopped container and can recreate the Compose-managed
+container if its configuration differs; the data bind mount is retained. If the
+phase fails after making changes, it records the failure but does not
+automatically undo firewall rules, files or containers. Inspect the state before
+recovery.
 
 The new phase passed syntax checking. A read-only preflight on VM 101
 deliberately stopped at its occupied port 53 (`changed=0`). After introducing
@@ -415,20 +419,22 @@ The test-only transition is:
 
 1. Recheck and record the resolver configuration and upstream reachability;
    inspect any existing drop-ins and retain the exact original symlink target.
-2. **Completed on VM 101:** add a dedicated `DNSStubListener=no` drop-in without overwriting existing
-   files, and switch `/etc/resolv.conf` from its verified original symlink to
-   the non-stub file. Restart `systemd-resolved`, verify the port-53 listeners
-   are released and confirm both normal application DNS and `resolvectl` still
-   work through the router. Stop and roll back if either check fails.
-3. **Completed on VM 101:** separately adapt the test container from DNS port 1053 to 53, initially
-   retaining loopback-only DNS and web access. Preserve the test data and
-   manually configured password. Check port ownership before recreating
-   anything, then verify TCP and UDP queries on port 53.
-4. **Tested on VM 101:** to roll back, first free port 53 by returning the test container
-   to 1053. Then remove only the drop-in created for the test, restore the
-   recorded original `/etc/resolv.conf` symlink and restart `systemd-resolved`.
-   Verify the stub listeners and normal DNS. Back up or inspect files before
-   changing them; never replace an unexpected resolver configuration blindly.
+2. **Completed on VM 101:** add a dedicated `DNSStubListener=no` drop-in without
+   overwriting existing files, and switch `/etc/resolv.conf` from its verified
+   original symlink to the non-stub file. Restart `systemd-resolved`, verify the
+   port-53 listeners are released and confirm both normal application DNS and
+   `resolvectl` still work through the router. Stop and roll back if either
+   check fails.
+3. **Completed on VM 101:** separately adapt the test container from DNS port
+   1053 to 53, initially retaining loopback-only DNS and web access. Preserve
+   the test data and manually configured password. Check port ownership before
+   recreating anything, then verify TCP and UDP queries on port 53.
+4. **Tested on VM 101:** to roll back, first free port 53 by returning the test
+   container to 1053. Then remove only the drop-in created for the test, restore
+   the recorded original `/etc/resolv.conf` symlink and restart
+   `systemd-resolved`. Verify the stub listeners and normal DNS. Back up or
+   inspect files before changing them; never replace an unexpected resolver
+   configuration blindly.
 
 This deliberately differs from the later legacy step: the test VM will keep
 an **independent upstream resolver**, not point its own DNS to Pi-hole.
@@ -503,9 +509,11 @@ and currently runs on port 53; that LAN-enabled state has not itself been
 rolled back yet. Only later, after further recovery planning, consider
 changing LAN DHCP or tailnet DNS.
 
-References: [Pi-hole FTL configuration](https://docs.pi-hole.net/ftldns/configfile/)
-and [interface binding behavior](https://docs.pi-hole.net/ftldns/interfaces/).
+References: [Pi-hole FTL
+configuration](https://docs.pi-hole.net/ftldns/configfile/) and [interface
+binding behavior](https://docs.pi-hole.net/ftldns/interfaces/).
 
-See the historical [Pi-hole plan](../../legacy_desired_state/09-pihole-dns-service.md)
-for context. Its resolver and router changes must be reviewed and tested
-against the current environment rather than applied blindly.
+See the historical [Pi-hole
+plan](../../legacy_desired_state/09-pihole-dns-service.md) for context. Its
+resolver and router changes must be reviewed and tested against the current
+environment rather than applied blindly.

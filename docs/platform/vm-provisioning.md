@@ -101,9 +101,10 @@ creation commands for existing VM IDs.
 ### 6.1 Download the cloud image (Proxmox shell)
 
 ```bash
+IMG=ubuntu-24.04-server-cloudimg-amd64.img
 mkdir -p /root/cloud-images
 cd /root/cloud-images
-wget https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img
+wget "https://cloud-images.ubuntu.com/releases/24.04/release/$IMG"
 ```
 
 `mkdir -p` creates the image directory if needed. `cd` enters it. `wget`
@@ -137,8 +138,9 @@ qm create 9000 \
 ### 6.3 Import the Ubuntu disk
 
 ```bash
+IMG_PATH=/root/cloud-images/ubuntu-24.04-server-cloudimg-amd64.img
 qm set 9000 \
-  --scsi0 vm-storage:0,import-from=/root/cloud-images/ubuntu-24.04-server-cloudimg-amd64.img,discard=on,ssd=1
+  --scsi0 "vm-storage:0,import-from=$IMG_PATH,discard=on,ssd=1"
 ```
 
 Imports the cloud image into `vm-storage` and attaches it as SCSI disk 0.

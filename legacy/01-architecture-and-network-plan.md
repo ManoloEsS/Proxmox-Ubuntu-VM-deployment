@@ -173,8 +173,8 @@ resolution even when basic IP connectivity still works.
 | Pi-hole web interface | TCP 80                | Administrative clients                     | DNS filtering administration    |
 | Tailscale             | Overlay-managed ports | Authorized Tailscale devices               | Encrypted remote connectivity   |
 
-The exact firewall rules are documented in
-[Linux Baseline, Access, and Firewall](03-linux-baseline-access-and-firewall.md).
+The exact firewall rules are documented in [Linux Baseline, Access, and
+Firewall](03-linux-baseline-access-and-firewall.md).
 
 No service in this design requires a public router port forward.
 

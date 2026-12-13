@@ -18,9 +18,11 @@ On the main PC:
 
 ```bash
 ansible --version
-# If Ansible is not installed, use the control machine's apt or dnf package manager.
+# If Ansible is not installed, use the control machine's apt or dnf
+# package manager.
 ansible all -i '192.168.1.100,' -u manoloess -m ansible.builtin.ping
-ansible all -i '192.168.1.100,' -u manoloess -b -K -m ansible.builtin.command -a 'whoami'
+ansible all -i '192.168.1.100,' -u manoloess -b -K \
+  -m ansible.builtin.command -a 'whoami'
 ```
 
 The trailing comma makes the inline inventory a host list. Ansible ping
@@ -56,19 +58,18 @@ ubuntu_server_setup/
 
 `server_deployment.yaml` is the deployment entry point: it statically imports
 the task files in order and reports recorded Samba, Docker, Gitea and Pi-hole
-failures at the end.
-It uses Ansible's standard `--ask-become-pass` option for interactive sudo,
-or `--become-password-file` for an approved unattended run; it no longer
-prompts by itself. The separate bootstrap playbook still has its own prompt.
-Application tasks run only after Docker is verified ready. Gitea deployment
-for production remains unimplemented; the separate `gitea_test.yml` manages
-only the isolated VM 101 test. Pi-hole deployment is opt-in and has manual resolver
-and firewall-review prerequisites; see [Pi-hole setup](10_pihole-setup.md).
-The application blocks record errors separately. Check mode
-does not verify Docker and skips application deployment. These task files are
-not standalone playbooks; individual component runs and their prerequisites
-have not been defined. Firewall failures, unreachable hosts or other
-unrescued failures can stop the play before the final summary.
+failures at the end. It uses Ansible's standard `--ask-become-pass` option for
+interactive sudo, or `--become-password-file` for an approved unattended run; it
+no longer prompts by itself. The separate bootstrap playbook still has its own
+prompt. Application tasks run only after Docker is verified ready. Gitea
+deployment for production remains unimplemented; the separate `gitea_test.yml`
+manages only the isolated VM 101 test. Pi-hole deployment is opt-in and has
+manual resolver and firewall-review prerequisites; see [Pi-hole
+setup](10_pihole-setup.md). The application blocks record errors separately.
+Check mode does not verify Docker and skips application deployment. These task
+files are not standalone playbooks; individual component runs and their
+prerequisites have not been defined. Firewall failures, unreachable hosts or
+other unrescued failures can stop the play before the final summary.
 
 The current `deployments/hosts.yaml` includes both `ubuntu-server` (VM 100)
 and `ubuntu-samba-test` (VM 101) in `ubuntu_servers`. Use `--limit` to select
@@ -142,7 +143,8 @@ These are reference links for future verification; this runbook is based on the
 setup conversation and supplied command output, not a fresh audit of the live
 host.
 
-- [Proxmox VE administration guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.html)
+- [Proxmox VE administration
+  guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.html)
 - [Proxmox cloud-init support](https://pve.proxmox.com/wiki/Cloud-Init_Support)
 - [Ubuntu cloud images](https://cloud-images.ubuntu.com/)
 - [Cloud-init documentation](https://cloudinit.readthedocs.io/en/latest/)

@@ -1,6 +1,7 @@
 # Minihyper N9 Self-Hosted Server Guide
 
-> Turn your N9 into a file server (Samba), Git server (Gitea), and ad-blocker (Pi-hole), accessible from anywhere via Tailscale.
+> Turn your N9 into a file server (Samba), Git server (Gitea), and ad-blocker
+> (Pi-hole), accessible from anywhere via Tailscale.
 ---
 
 ## What you'll need
@@ -32,16 +33,20 @@ Xfinity XB7 (10.0.0.x, router mode, Xfinity Home cameras)
                               +-- Your devices (WiFi or LAN, 192.168.1.x)
 ```
 
-- **XB7**: stays in router mode so Xfinity Home cameras keep working. It acts as the modem + router for the Xfinity ecosystem.
-- **Netgear Nighthawk X4S**: your main router. Handles WiFi, DHCP, and DNS for all your devices. DNS is pointed to Pi-hole on the N9.
+- **XB7**: stays in router mode so Xfinity Home cameras keep working. It acts as
+  the modem + router for the Xfinity ecosystem.
+- **Netgear Nighthawk X4S**: your main router. Handles WiFi, DHCP, and DNS for
+  all your devices. DNS is pointed to Pi-hole on the N9.
 - **N9**: wired to the Netgear. Runs Samba, Gitea, Pi-hole, and Tailscale.
-- **Double NAT** (XB7 does NAT, Netgear does NAT) is invisible for normal use. Tailscale handles remote access without port forwarding.
+- **Double NAT** (XB7 does NAT, Netgear does NAT) is invisible for normal use.
+  Tailscale handles remote access without port forwarding.
 
 ---
 
 ## Step 1: Install Ubuntu Server on the N9
 
-Ubuntu Server 24.04 LTS is recommended — most documented, most beginner-friendly.
+Ubuntu Server 24.04 LTS is recommended — most documented, most
+beginner-friendly.
 
 1. On your main computer, download Ubuntu Server 24.04 LTS:
    https://ubuntu.com/download/server
@@ -51,7 +56,8 @@ Ubuntu Server 24.04 LTS is recommended — most documented, most beginner-friend
    - **macOS**: use `dd` or BalenaEtcher
    - **Linux**: use `dd` or Startup Disk Creator
 
-3. Plug the USB into the N9, power it on, and press `F7` or `F12` repeatedly to enter the boot menu. Choose the USB drive.
+3. Plug the USB into the N9, power it on, and press `F7` or `F12` repeatedly to
+   enter the boot menu. Choose the USB drive.
 
 4. Follow the installer:
    - Language: English
@@ -72,7 +78,8 @@ Ubuntu Server 24.04 LTS is recommended — most documented, most beginner-friend
    ```bash
    ip a
    ```
-   Look for an address like `192.168.1.x` under `eth0` or `enpXsY`. Write it down.
+   Look for an address like `192.168.1.x` under `eth0` or `enpXsY`. Write it
+   down.
 
 7. From your main computer, SSH into the N9:
    ```bash
@@ -119,14 +126,16 @@ You should see all the ports listed as ALLOW.
 
 ## Step 3: Install Tailscale (secure remote access)
 
-Tailscale creates a private encrypted network between your devices. It lets you access the N9 from anywhere — no port forwarding, no static IP, no dynamic DNS.
+Tailscale creates a private encrypted network between your devices. It lets you
+access the N9 from anywhere — no port forwarding, no static IP, no dynamic DNS.
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 ```
 
-A URL will appear in the terminal. Open it in a browser on your main computer, log in with Google/Microsoft/GitHub/Apple, and authorize the device.
+A URL will appear in the terminal. Open it in a browser on your main computer,
+log in with Google/Microsoft/GitHub/Apple, and authorize the device.
 
 After that, find your N9's Tailscale IP:
 
@@ -134,7 +143,8 @@ After that, find your N9's Tailscale IP:
 tailscale ip -4
 ```
 
-This prints an address like `100.x.x.x`. **Write this down — this is your N9's address from anywhere in the world.**
+This prints an address like `100.x.x.x`. **Write this down — this is your N9's
+address from anywhere in the world.**
 
 Test it from your main computer:
 
@@ -144,7 +154,9 @@ ping 100.x.x.x
 
 It should respond. You're now connected through Tailscale.
 
-> **What's happening**: Tailscale creates an encrypted WireGuard tunnel directly between your devices. It works through home routers, hotel WiFi, corporate firewalls, and cellular networks. No ports opened on your router.
+> **What's happening**: Tailscale creates an encrypted WireGuard tunnel directly
+> between your devices. It works through home routers, hotel WiFi, corporate
+> firewalls, and cellular networks. No ports opened on your router.
 
 Allow Pi-hole DNS queries from Tailscale clients:
 
@@ -157,7 +169,9 @@ sudo ufw allow in on tailscale0 to any port 53 proto tcp
 
 ## Step 4: Configure systemd-resolved (Pi-hole owns DNS)
 
-Pi-hole runs inside Docker and handles DNS. Keep systemd-resolved for per-interface DNS management, but disable its local stub listener so Pi-hole can own host port 53.
+Pi-hole runs inside Docker and handles DNS. Keep systemd-resolved for
+per-interface DNS management, but disable its local stub listener so Pi-hole can
+own host port 53.
 
 ```bash
 # Enable systemd-resolved (it's pre-installed but disabled on Ubuntu Server)
@@ -168,7 +182,8 @@ Release port 53 for Pi-hole while keeping systemd-resolved enabled:
 
 ```bash
 sudo mkdir -p /etc/systemd/resolved.conf.d
-printf '%s\n' '[Resolve]' 'DNS=127.0.0.1' 'DNSStubListener=no' | sudo tee /etc/systemd/resolved.conf.d/pihole.conf
+printf '%s\n' '[Resolve]' 'DNS=127.0.0.1' 'DNSStubListener=no' |
+  sudo tee /etc/systemd/resolved.conf.d/pihole.conf
 sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf
 sudo systemctl restart systemd-resolved
 ```
@@ -176,10 +191,12 @@ sudo systemctl restart systemd-resolved
 Find your active ethernet interface:
 
 ```bash
-ip link show | grep -E '^[0-9]:' | grep -v lo | grep -v docker | grep -v tailscale | grep -v veth | grep -v br-
+ip link show | grep -E '^[0-9]:' | grep -v lo | grep -v docker |
+  grep -v tailscale | grep -v veth | grep -v br-
 ```
 
-Look for the `UP` interface — typically `enp2s0` or `enpXsY`. Replace `enp2s0` below with whatever yours is called:
+Look for the `UP` interface — typically `enp2s0` or `enpXsY`. Replace `enp2s0`
+below with whatever yours is called:
 
 ```bash
 # Set Pi-hole on localhost as the DNS server for this interface
@@ -196,7 +213,12 @@ resolvectl query google.com
 ping -c 1 google.com
 ```
 
-> **Why this approach instead of disabling systemd-resolved?** The older method (disabling systemd-resolved and hardcoding `1.1.1.1` in `/etc/resolv.conf`) bypasses per-interface DNS management. Keeping systemd-resolved enabled preserves per-interface configuration and caching, while `DNSStubListener=no` releases port 53 for Pi-hole. The `/run/systemd/resolve/resolv.conf` link points local applications at Pi-hole on `127.0.0.1`.
+> **Why this approach instead of disabling systemd-resolved?** The older method
+> (disabling systemd-resolved and hardcoding `1.1.1.1` in `/etc/resolv.conf`)
+> bypasses per-interface DNS management. Keeping systemd-resolved enabled
+> preserves per-interface configuration and caching, while `DNSStubListener=no`
+> releases port 53 for Pi-hole. The `/run/systemd/resolve/resolv.conf` link
+> points local applications at Pi-hole on `127.0.0.1`.
 
 ---
 
@@ -210,15 +232,21 @@ sudo apt install ca-certificates curl -y
 
 # Add Docker's official GPG key
 sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
 
 # Add Docker's repository
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+echo "deb [arch=$(dpkg --print-architecture) \
+signed-by=/etc/apt/keyrings/docker.asc] \
+https://download.docker.com/linux/ubuntu \
+$(. /etc/os-release && echo "$VERSION_CODENAME") stable" |
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 
 # Install Docker
 sudo apt update
-sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
+sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin \
+  docker-compose-plugin -y
 
 # Add your user to the docker group (so you don't need sudo for every command)
 sudo usermod -aG docker $USER
@@ -254,7 +282,8 @@ sudo chown -R $USER:$USER /srv
 
 ## Step 7: Set up Samba (network file share)
 
-Samba creates a network drive that you can mount on your main computer like a local folder.
+Samba creates a network drive that you can mount on your main computer like a
+local folder.
 
 ```bash
 sudo apt install samba -y
@@ -350,9 +379,11 @@ http://100.x.x.x:3000
 
 (Replace with your N9's Tailscale IP.)
 
-You'll see Gitea's setup page. Click **"Install Gitea"** at the bottom — the defaults are fine (SQLite database, etc.).
+You'll see Gitea's setup page. Click **"Install Gitea"** at the bottom — the
+defaults are fine (SQLite database, etc.).
 
-After installation, create a user account. Now you can create repos and push code:
+After installation, create a user account. Now you can create repos and push
+code:
 
 ```bash
 git remote add origin http://100.x.x.x:3000/youruser/yourrepo.git
@@ -360,9 +391,11 @@ git remote add origin http://100.x.x.x:3000/youruser/yourrepo.git
 
 ### SSH access (port 222)
 
-Gitea's SSH runs on port **222** (mapped from container port 22 in the compose file). Use it to push without a password once your SSH key is added:
+Gitea's SSH runs on port **222** (mapped from container port 22 in the compose
+file). Use it to push without a password once your SSH key is added:
 
-1. **Add your SSH public key** to Gitea: **Settings → SSH/GPG Keys → Add Key** (paste the contents of `~/.ssh/id_ed25519.pub` or `~/.ssh/id_rsa.pub`)
+1. **Add your SSH public key** to Gitea: **Settings → SSH/GPG Keys → Add Key**
+   (paste the contents of `~/.ssh/id_ed25519.pub` or `~/.ssh/id_rsa.pub`)
 
 2. **Add the remote**:
    ```bash
@@ -381,7 +414,8 @@ Gitea's SSH runs on port **222** (mapped from container port 22 in the compose f
    | `git push gitea` | Push only to Gitea |
    | `git pushall` | Push to all remotes |
 
-> **If SSH asks for a password**: the key wasn't added to Gitea's `authorized_keys` file. On the server, run:
+> **If SSH asks for a password**: the key wasn't added to Gitea's
+> `authorized_keys` file. On the server, run:
 > ```bash
 > docker exec gitea su git -c '/usr/local/bin/gitea admin regenerate keys'
 > ```
@@ -390,7 +424,8 @@ Gitea's SSH runs on port **222** (mapped from container port 22 in the compose f
 
 ## Step 9: Set up Pi-hole (ad-blocker) with Docker
 
-Pi-hole blocks ads at the DNS level — every device on your network gets ad-blocking automatically.
+Pi-hole blocks ads at the DNS level — every device on your network gets
+ad-blocking automatically.
 
 ```bash
 nano /srv/docker/pihole/docker-compose.yml
@@ -418,13 +453,19 @@ services:
 ```
 
 > **Change these values**:
-> - `TZ`: your timezone (find yours at https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)
+> - `TZ`: your timezone (find yours at
+>   https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)
 > - `WEBPASSWORD`: a password you'll remember for the admin UI
 
-> **Why `network_mode: host` instead of `ports:`?**
-> Docker's default port mapping (`ports:`) has issues with UDP port 53 on some networks — local subnet queries can time out due to Docker's iptables filtering. Using `network_mode: host` makes Pi-hole bind directly to the host's network interfaces, bypassing Docker's filtering entirely. This ensures DNS works for both local subnet and Tailscale connections.
+> **Why `network_mode: host` instead of `ports:`?** Docker's default port
+> mapping (`ports:`) has issues with UDP port 53 on some networks — local subnet
+> queries can time out due to Docker's iptables filtering. Using `network_mode:
+> host` makes Pi-hole bind directly to the host's network interfaces, bypassing
+> Docker's filtering entirely. This ensures DNS works for both local subnet and
+> Tailscale connections.
 >
-> **Note**: With host networking, Pi-hole's web UI is on port **80** (not 8080). The admin URL becomes `http://n9-ip/admin`.
+> **Note**: With host networking, Pi-hole's web UI is on port **80** (not 8080).
+> The admin URL becomes `http://n9-ip/admin`.
 
 Save and exit.
 
@@ -438,14 +479,17 @@ Wait about 30 seconds for Pi-hole to initialize.
 
 ### Critical: Fix listening mode for Tailscale
 
-Even with `DNSMASQ_LISTENING: "all"` in the environment, Pi-hole's internal config might still restrict DNS to "local" subnets only — which excludes Tailscale's `/32` addresses. After the first boot, fix this:
+Even with `DNSMASQ_LISTENING: "all"` in the environment, Pi-hole's internal
+config might still restrict DNS to "local" subnets only — which excludes
+Tailscale's `/32` addresses. After the first boot, fix this:
 
 ```bash
 # Check the current listening mode
 docker exec pihole grep "^  listeningMode" /etc/pihole/pihole.toml
 
 # If it says "LOCAL", change it to "ALL"
-docker exec pihole sed -i 's/listeningMode = "LOCAL"/listeningMode = "ALL"/' /etc/pihole/pihole.toml
+docker exec pihole sed -i \
+  's/listeningMode = "LOCAL"/listeningMode = "ALL"/' /etc/pihole/pihole.toml
 
 # Restart Pi-hole to apply
 docker restart pihole
@@ -457,10 +501,12 @@ Wait 15 seconds, then verify it removed `local-service`:
 docker exec pihole grep "local-service" /etc/pihole/dnsmasq.conf
 ```
 
-If that returns nothing, you're good. If it still shows `local-service`, the sed command didn't match — try this instead:
+If that returns nothing, you're good. If it still shows `local-service`, the sed
+command didn't match — try this instead:
 
 ```bash
-docker exec pihole sed -i 's/listeningMode = "LOCAL"/listeningMode = "ALL"/' /etc/pihole/pihole.toml
+docker exec pihole sed -i \
+  's/listeningMode = "LOCAL"/listeningMode = "ALL"/' /etc/pihole/pihole.toml
 docker restart pihole
 ```
 
@@ -472,11 +518,13 @@ Open your browser and go to:
 http://100.x.x.x/admin
 ```
 
-(Replace with your N9's Tailscale IP — no port number needed, it's on standard port 80.)
+(Replace with your N9's Tailscale IP — no port number needed, it's on standard
+port 80.)
 
 Log in with the password you set.
 
-> **Note**: If you reinstalled Ubuntu/Samba on the N9, you'll need to reset the Pi-hole password:
+> **Note**: If you reinstalled Ubuntu/Samba on the N9, you'll need to reset the
+> Pi-hole password:
 > ```bash
 > docker exec -it pihole pihole setpassword
 > ```
@@ -489,15 +537,22 @@ From your main computer, test:
 getent ahostsv4 doubleclick.net
 ```
 
-Should return `0.0.0.0` if Pi-hole is blocking. If it returns a real IP, Pi-hole isn't being used as your DNS — see Step 10 and Step 12 for DNS configuration.
+Should return `0.0.0.0` if Pi-hole is blocking. If it returns a real IP, Pi-hole
+isn't being used as your DNS — see Step 10 and Step 12 for DNS configuration.
 
-> **If Pi-hole won't start**: run `sudo ss -lntup | grep ':53'` to check port 53. `pihole-FTL` should own the TCP and UDP listeners. If `systemd-resolved` appears, confirm `/etc/systemd/resolved.conf.d/pihole.conf` contains `DNSStubListener=no`, restart systemd-resolved, then restart the Pi-hole Compose service. Do not stop systemd-resolved or delete Pi-hole volumes.
+> **If Pi-hole won't start**: run `sudo ss -lntup | grep ':53'` to check
+> port 53. `pihole-FTL` should own the TCP and UDP listeners. If
+> `systemd-resolved` appears, confirm `/etc/systemd/resolved.conf.d/pihole.conf`
+> contains `DNSStubListener=no`, restart systemd-resolved, then restart the
+> Pi-hole Compose service. Do not stop systemd-resolved or delete Pi-hole
+> volumes.
 
 ---
 
 ## Step 10: Configure the Netgear Nighthawk X4S
 
-This is the key step that makes Pi-hole work for your whole network automatically.
+This is the key step that makes Pi-hole work for your whole network
+automatically.
 
 ### 10.1 Connect everything
 
@@ -506,11 +561,13 @@ XB7 LAN port --(Ethernet)--> Netgear WAN port
 N9 --(Ethernet)--> Netgear LAN port (any of the 4)
 ```
 
-> The XB7 stays in router mode — do NOT enable bridge mode. Xfinity Home cameras need the XB7's router features.
+> The XB7 stays in router mode — do NOT enable bridge mode. Xfinity Home cameras
+> need the XB7's router features.
 
 ### 10.2 Log into the Netgear admin
 
-On a computer connected to the Netgear's WiFi (default SSID/password on the router sticker), open a browser and go to:
+On a computer connected to the Netgear's WiFi (default SSID/password on the
+router sticker), open a browser and go to:
 
 ```
 http://192.168.1.1
@@ -527,7 +584,8 @@ Password: `password` (or the password printed on the router sticker)
    ```bash
    ip a
    ```
-   Look for `link/ether` under your network interface (`eth0` or `enpXsY`). It looks like `a1:b2:c3:d4:e5:f6`. Write it down.
+   Look for `link/ether` under your network interface (`eth0` or `enpXsY`). It
+   looks like `a1:b2:c3:d4:e5:f6`. Write it down.
 
 2. In Netgear admin, go to:
    **Advanced > Setup > LAN Setup > Address Reservation**
@@ -541,7 +599,8 @@ Password: `password` (or the password printed on the router sticker)
 
 5. Click **Add** and **Apply**.
 
-> This ensures the N9 always gets the same IP. Without this, the IP could change after a reboot and break Pi-hole DNS.
+> This ensures the N9 always gets the same IP. Without this, the IP could change
+> after a reboot and break Pi-hole DNS.
 
 ### 10.4 Set DNS to Pi-hole
 
@@ -558,11 +617,13 @@ Password: `password` (or the password printed on the router sticker)
 
 5. Click **Apply**.
 
-> Now every device that connects to the Netgear (via WiFi or Ethernet) will automatically use Pi-hole for DNS. No manual setup needed per device.
+> Now every device that connects to the Netgear (via WiFi or Ethernet) will
+> automatically use Pi-hole for DNS. No manual setup needed per device.
 
 ### 10.5 (Optional) Disable XB7 WiFi
 
-To avoid interference and confusion, disable the XB7's WiFi so devices only connect to the Netgear:
+To avoid interference and confusion, disable the XB7's WiFi so devices only
+connect to the Netgear:
 
 1. Log into XB7 admin: `http://10.0.0.1` or use the Xfinity app
 2. Go to **Gateway > Connection > WiFi**
@@ -572,7 +633,8 @@ To avoid interference and confusion, disable the XB7's WiFi so devices only conn
 
 ### 10.6 (Advanced) Configure DNS on clients that bypass router DHCP
 
-Some Linux setups may not use DHCP-provided DNS servers. You can set Pi-hole as the DNS resolver directly on those machines using their network manager.
+Some Linux setups may not use DHCP-provided DNS servers. You can set Pi-hole as
+the DNS resolver directly on those machines using their network manager.
 
 **systemd-networkd** (`/etc/systemd/network/20-wlan.network` or similar):
 
@@ -588,7 +650,10 @@ DNS=192.168.1.100
 UseDNS=false
 ```
 
-> `UseDNS=false` tells systemd-networkd to ignore DNS servers from DHCP. The `DNS=192.168.1.100` line sets Pi-hole as the only DNS resolver. This is useful for machines that need Pi-hole even when DHCP-provided DNS doesn't point to it (e.g., static network profiles, VPNs).
+> `UseDNS=false` tells systemd-networkd to ignore DNS servers from DHCP. The
+> `DNS=192.168.1.100` line sets Pi-hole as the only DNS resolver. This is useful
+> for machines that need Pi-hole even when DHCP-provided DNS doesn't point to it
+> (e.g., static network profiles, VPNs).
 
 Restart systemd-networkd after changing the config:
 ```bash
@@ -650,7 +715,8 @@ All three should be running.
 
 ### Option A: File manager (easy, manual mount)
 
-Open your file manager (Nautilus/Files on GNOME, Dolphin on KDE). Go to "Other Locations" or the address bar and enter:
+Open your file manager (Nautilus/Files on GNOME, Dolphin on KDE). Go to "Other
+Locations" or the address bar and enter:
 
 ```
 smb://192.168.1.100/files
@@ -713,9 +779,11 @@ sudo nano /etc/fstab
 
 Add this line at the very end:
 
+<!-- markdownlint-disable MD013 -->
 ```
 //192.168.1.100/files /mnt/n9 cifs credentials=/home/yourmainusername/.smb-credentials,uid=1000,gid=1000,noexec,nosuid,nodev 0 0
 ```
+<!-- markdownlint-enable MD013 -->
 
 > Replace:
 > - `192.168.1.100` with the N9's local IP (or Tailscale IP for remote)
@@ -730,7 +798,8 @@ Mount it now:
 sudo mount /mnt/n9
 ```
 
-Your N9 files are now at `/mnt/n9` on your main computer, and will auto-mount on every reboot.
+Your N9 files are now at `/mnt/n9` on your main computer, and will auto-mount on
+every reboot.
 
 ---
 
@@ -740,24 +809,49 @@ This makes Pi-hole follow you even when you're not on your home network.
 
 1. Go to https://login.tailscale.com/admin/dns
 2. Under **Nameservers**, click **Add nameserver**
-3. Select **Custom** and enter your N9's **Tailscale IP** (`100.77.72.6` for this setup)
-4. **Do NOT add any other nameservers** (no public DNS like `1.1.1.1`) — Pi-hole handles upstream forwarding internally
-5. **Enable "Override local DNS"** — this toggle forces all Tailscale devices to use the custom nameserver, even on other networks (cellular, hotel WiFi, etc.). Without this, remote devices use their local network's DNS and Pi-hole is ignored.
+3. Select **Custom** and enter your N9's **Tailscale IP** (`100.77.72.6` for
+   this setup)
+4. **Do NOT add any other nameservers** (no public DNS like `1.1.1.1`) — Pi-hole
+   handles upstream forwarding internally
+5. **Enable "Override local DNS"** — this toggle forces all Tailscale devices to
+   use the custom nameserver, even on other networks (cellular, hotel WiFi,
+   etc.). Without this, remote devices use their local network's DNS and Pi-hole
+   is ignored.
 6. Save
 
-> **Why no fallback?** If both Pi-hole and a public DNS (e.g., `1.1.1.1`) are configured as global nameservers, Tailscale queries both in parallel and uses the fastest response. The public DNS will always respond faster from a remote device than Pi-hole over a Tailscale tunnel, so ad-laden queries would bypass Pi-hole entirely. Instead, let Pi-hole itself handle forwarding to upstream DNS (Step 9 has `PIHOLE_DNS_: "1.1.1.1;8.8.8.8"`).
+> **Why no fallback?** If both Pi-hole and a public DNS (e.g., `1.1.1.1`) are
+> configured as global nameservers, Tailscale queries both in parallel and uses
+> the fastest response. The public DNS will always respond faster from a remote
+> device than Pi-hole over a Tailscale tunnel, so ad-laden queries would bypass
+> Pi-hole entirely. Instead, let Pi-hole itself handle forwarding to upstream
+> DNS (Step 9 has `PIHOLE_DNS_: "1.1.1.1;8.8.8.8"`).
 
-Now any device connected to your Tailnet (even remotely) will use Pi-hole for DNS. Ad-blocking follows you everywhere.
+Now any device connected to your Tailnet (even remotely) will use Pi-hole for
+DNS. Ad-blocking follows you everywhere.
 
-> **Note on the N9 host's own DNS**: The N9 itself resolves DNS via systemd-resolved → `127.0.0.1` → Pi-hole (configured in Step 4). This is separate from the Tailscale DNS setting. Other Tailscale devices (desktops, laptops, phones) use the custom nameserver set here (`100.77.72.6`). Both paths go through the same Pi-hole — ad-blocking works everywhere.
+> **Note on the N9 host's own DNS**: The N9 itself resolves DNS via
+> systemd-resolved → `127.0.0.1` → Pi-hole (configured in Step 4). This is
+> separate from the Tailscale DNS setting. Other Tailscale devices (desktops,
+> laptops, phones) use the custom nameserver set here (`100.77.72.6`). Both
+> paths go through the same Pi-hole — ad-blocking works everywhere.
 
-> **If you previously used the old approach** (disabling systemd-resolved, hardcoding `1.1.1.1`), and you switch to the new approach (Step 4), you must also run `sudo tailscale set --accept-dns=false` on the N9. This prevents Tailscale from overwriting `/etc/resolv.conf` with its MagicDNS resolver, which would bypass Pi-hole for the host itself.
+> **If you previously used the old approach** (disabling systemd-resolved,
+> hardcoding `1.1.1.1`), and you switch to the new approach (Step 4), you must
+> also run `sudo tailscale set --accept-dns=false` on the N9. This prevents
+> Tailscale from overwriting `/etc/resolv.conf` with its MagicDNS resolver,
+> which would bypass Pi-hole for the host itself.
 
-> **iOS-specific**: After enabling Override, go to the iPhone Tailscale app → **Settings** → **DNS** and make sure **"Use Tailscale DNS"** is ON. Also temporarily disable **iCloud Private Relay** (Settings → your name → iCloud → Private Relay) for testing, as it bypasses Tailscale DNS entirely for Safari traffic.
+> **iOS-specific**: After enabling Override, go to the iPhone Tailscale app →
+> **Settings** → **DNS** and make sure **"Use Tailscale DNS"** is ON. Also
+> temporarily disable **iCloud Private Relay** (Settings → your name → iCloud →
+> Private Relay) for testing, as it bypasses Tailscale DNS entirely for Safari
+> traffic.
 
 ### 13.1 Add a device to the Tailnet
 
-Install Tailscale on the device and sign in with the same Tailscale account used by the N9. The device must appear in the admin console under **Machines** before it can use Pi-hole.
+Install Tailscale on the device and sign in with the same Tailscale account used
+by the N9. The device must appear in the admin console under **Machines** before
+it can use Pi-hole.
 
 On Linux:
 
@@ -779,7 +873,8 @@ On iOS or Android:
 2. Connect the device to Tailscale.
 3. Enable **Use Tailscale DNS** in the app settings.
 
-The N9 itself is different from the client devices. Keep Tailscale DNS disabled on N9 so its local resolver continues to use Pi-hole:
+The N9 itself is different from the client devices. Keep Tailscale DNS disabled
+on N9 so its local resolver continues to use Pi-hole:
 
 ```bash
 sudo tailscale set --accept-dns=false
@@ -794,7 +889,9 @@ tailscale status
 resolvectl query doubleclick.net
 ```
 
-The result should be `0.0.0.0` or another Pi-hole blocked response. If `resolvectl` is unavailable, use `nslookup doubleclick.net` or `dig doubleclick.net`.
+The result should be `0.0.0.0` or another Pi-hole blocked response. If
+`resolvectl` is unavailable, use `nslookup doubleclick.net` or `dig
+doubleclick.net`.
 
 If the query is not blocked, check these in order:
 
@@ -802,7 +899,8 @@ If the query is not blocked, check these in order:
 2. **Override local DNS** is enabled in the Tailscale admin console.
 3. **Use Tailscale DNS** is enabled on the device.
 4. `100.77.72.6` is the only global nameserver; do not add a public fallback.
-5. Pi-hole is healthy: `docker inspect --format '{{.State.Health.Status}}' pihole`.
+5. Pi-hole is healthy: `docker inspect --format '{{.State.Health.Status}}'
+   pihole`.
 
 ---
 
@@ -810,13 +908,15 @@ If the query is not blocked, check these in order:
 
 ### 14.1 Add the N9 to your hosts file
 
-Add the N9's Tailscale IP to `/etc/hosts` on your main computer so you can use `n9` instead of typing the IP every time:
+Add the N9's Tailscale IP to `/etc/hosts` on your main computer so you can use
+`n9` instead of typing the IP every time:
 
 ```bash
 echo '100.x.x.x      n9' | sudo tee -a /etc/hosts
 ```
 
-Replace `100.x.x.x` with your N9's actual Tailscale IP. Now you can use `n9` anywhere you'd normally use the IP:
+Replace `100.x.x.x` with your N9's actual Tailscale IP. Now you can use `n9`
+anywhere you'd normally use the IP:
 
 | Before | After |
 |--------|-------|
@@ -852,15 +952,23 @@ Create the ControlMaster directory:
 mkdir -p ~/.ssh/controlmasters
 ```
 
-> **What this does**: `ServerAliveInterval` prevents long-running Tramp sessions from timing out. `ControlMaster` reuses a single SSH connection for multiple sessions — subsequent Tramp connections are instant (no re-authentication). `ControlPersist` keeps the connection alive for 10 minutes after the last session closes.
+> **What this does**: `ServerAliveInterval` prevents long-running Tramp sessions
+> from timing out. `ControlMaster` reuses a single SSH connection for multiple
+> sessions — subsequent Tramp connections are instant (no re-authentication).
+> `ControlPersist` keeps the connection alive for 10 minutes after the last
+> session closes.
 
-Now you can just type `ssh n9` — no username, no IP, no `-i` key flag needed. SCP and rsync work too (`scp file n9:~/`).
+Now you can just type `ssh n9` — no username, no IP, no `-i` key flag needed.
+SCP and rsync work too (`scp file n9:~/`).
 
 ---
 
 ## Step 15: Install Syncthing on the N9 (optional)
 
-Syncthing keeps files in sync between your devices with local copies — no network mounts, no latency for LSP, full offline editing. Install it if you want code and org files available locally on both home and workstation without Samba mounts.
+Syncthing keeps files in sync between your devices with local copies — no
+network mounts, no latency for LSP, full offline editing. Install it if you want
+code and org files available locally on both home and workstation without Samba
+mounts.
 
 ### 15.1 Install Syncthing
 
@@ -870,11 +978,13 @@ systemctl --user enable --now syncthing
 sudo loginctl enable-linger tlaloch
 ```
 
-> **`enable-linger` is critical** — it keeps Syncthing running after you log out. Without this, Syncthing stops when the SSH session ends.
+> **`enable-linger` is critical** — it keeps Syncthing running after you log
+> out. Without this, Syncthing stops when the SSH session ends.
 
 ### 15.2 Configure Syncthing Web UI
 
-Syncthing's admin interface is at `http://127.0.0.1:8384`. Since the N9 has no browser, use an SSH tunnel from your desktop:
+Syncthing's admin interface is at `http://127.0.0.1:8384`. Since the N9 has no
+browser, use an SSH tunnel from your desktop:
 
 ```bash
 ssh -L 8385:127.0.0.1:8384 n9
@@ -883,7 +993,8 @@ ssh -L 8385:127.0.0.1:8384 n9
 Then open `http://127.0.0.1:8385` in your desktop browser.
 
 1. **Actions → Settings** → set device name to `n9-server`
-2. **Show ID** — copy this device ID (needed when adding homebase from other devices)
+2. **Show ID** — copy this device ID (needed when adding homebase from other
+   devices)
 
 ### 15.3 Firewall note
 
@@ -901,10 +1012,10 @@ sudo ufw allow 21027/udp
 The three machines form a mesh:
 
 ```
-n9-server (100.77.72.6) ── Syncthing: org files ──┐
-                                                     ├── home (100.75.18.27)
-homebase also has: workspace snapshot (rsync) ─────────┤
-                                                     └── workstation (100.69.124.19)
+n9-server (100.77.72.6) ── Syncthing: org files ─┐
+                                                 ├── home (100.75.18.27)
+homebase also has: workspace snapshot (rsync) ───┤
+                                                 └── workstation (100.69.124.19)
 ```
 
 ### Folder-to-device mapping
@@ -914,7 +1025,9 @@ homebase also has: workspace snapshot (rsync) ─────────┤
 | **workspace** (`~/workspace/github.com/ManoloEsS/`) | rsync snapshot only | source + sync | source + sync |
 | **org** (varies per machine) | source of truth | local copy | local copy |
 
-> homebase does **not** run a Syncthing folder for workspace — its backup is the rsync snapshot at `/srv/files/workspace`. New machines seed from it (see **Step 21.4**).
+> homebase does **not** run a Syncthing folder for workspace — its backup is the
+> rsync snapshot at `/srv/files/workspace`. New machines seed from it (see
+> **Step 21.4**).
 
 ### Device IDs and addresses
 
@@ -929,22 +1042,27 @@ Use the **remote device's** Tailscale IP when adding a device:
 | workstation | homebase | `tcp://100.77.72.6:22000, dynamic` |
 | workstation | home | `tcp://100.75.18.27:22000, dynamic` |
 
-> The `, dynamic` fallback lets Syncthing use global discovery if the Tailscale tunnel isn't available. For maximum security (traffic stays inside Tailscale), omit `dynamic`.
+> The `, dynamic` fallback lets Syncthing use global discovery if the Tailscale
+> tunnel isn't available. For maximum security (traffic stays inside Tailscale),
+> omit `dynamic`.
 
 ### Sharing a folder
 
 1. On the source machine's Web UI, click **Add Folder**
 2. Set **Folder Label** and **Folder Path**
 3. **Sharing** tab → check the target devices
-4. **File Versioning** → `Trash Can` (30 days recommended) — protects against accidental changes
+4. **File Versioning** → `Trash Can` (30 days recommended) — protects against
+   accidental changes
 5. **Ignore Patterns** tab → add patterns (see below)
-6. On the target machine's Web UI, **Accept** the incoming folder and set the local path
+6. On the target machine's Web UI, **Accept** the incoming folder and set the
+   local path
 
 ---
 
 ## Step 17: Syncthing ignore patterns
 
-These prevent build artifacts, secrets, and OS junk from being synced. The patterns below are designed for Go/JS/Python/Lua projects.
+These prevent build artifacts, secrets, and OS junk from being synced. The
+patterns below are designed for Go/JS/Python/Lua projects.
 
 Paste into **Ignore Patterns** tab for the `workspace` folder:
 
@@ -991,7 +1109,8 @@ Thumbs.db
 *.iso
 ```
 
-For the `org` folder, ignore patterns can be minimal — just OS files and backups:
+For the `org` folder, ignore patterns can be minimal — just OS files and
+backups:
 
 ```
 *~
@@ -1003,7 +1122,8 @@ For the `org` folder, ignore patterns can be minimal — just OS files and backu
 
 ## Step 18: Emacs/Doom configuration
 
-This documents the Doom Emacs configuration shared between home and workstation. Both machines have identical configs in `~/.config/doom/`.
+This documents the Doom Emacs configuration shared between home and workstation.
+Both machines have identical configs in `~/.config/doom/`.
 
 ### 18.1 init.el — modules
 
@@ -1029,7 +1149,8 @@ vertico            ; Search/picker framework
 
 ### 18.2 config.el — LSP servers and formatters
 
-**Go formatting** — uses `goimports` (formats + organizes imports) instead of gopls formatting:
+**Go formatting** — uses `goimports` (formats + organizes imports) instead of
+gopls formatting:
 
 ```elisp
 (add-hook 'go-mode-hook (lambda () (setq-local +format-with 'goimports)))
@@ -1054,6 +1175,7 @@ vertico            ; Search/picker framework
 
 On **home** and **workstation**, install the language servers:
 
+<!-- markdownlint-disable MD013 -->
 ```bash
 # TypeScript/JavaScript
 npm install -g typescript typescript-language-server
@@ -1070,8 +1192,10 @@ rm -rf lua-language-server-3.18.2-linux-x64
 mise use -g ruff@latest       # Python formatter
 # Install shfmt and shellcheck using apt or dnf if available.
 ```
+<!-- markdownlint-enable MD013 -->
 
-> LSP servers must be on `$PATH` for Eglot to find them. Check with: `which typescript-language-server`, `which pyright`, `which lua-language-server`.
+> LSP servers must be on `$PATH` for Eglot to find them. Check with: `which
+> typescript-language-server`, `which pyright`, `which lua-language-server`.
 
 ### 18.4 After modifying init.el
 
@@ -1096,25 +1220,37 @@ Then restart Emacs.
 
 ### Typical gotchas
 
-- **`rem_workspace` or similar wrong-named folder appears**: Edit the folder in Syncthing Web UI → **Folder Path** → change to the correct existing path
-- **"Temporary failure resolving" on homebase**: Verify `/etc/resolv.conf` points to `/run/systemd/resolve/resolv.conf`, `resolvectl status` shows `resolv.conf mode: uplink`, and `enp2s0` uses `127.0.0.1` as its DNS server. Restore with `sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf && sudo resolvectl dns enp2s0 127.0.0.1 && sudo resolvectl domain enp2s0 "~." && sudo systemctl restart systemd-resolved`
-- **Pi-hole stops blocking**: Check `docker exec pihole grep listeningMode /etc/pihole/pihole.toml` — must be `"ALL"`, not `"LOCAL"`
-- **Syncthing stops after SSH logout**: You missed `sudo loginctl enable-linger tlaloch` — run it now
+- **`rem_workspace` or similar wrong-named folder appears**: Edit the folder in
+  Syncthing Web UI → **Folder Path** → change to the correct existing path
+- **"Temporary failure resolving" on homebase**: Verify `/etc/resolv.conf`
+  points to `/run/systemd/resolve/resolv.conf`, `resolvectl status` shows
+  `resolv.conf mode: uplink`, and `enp2s0` uses `127.0.0.1` as its DNS server.
+  Restore with `sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf &&
+  sudo resolvectl dns enp2s0 127.0.0.1 && sudo resolvectl domain enp2s0 "~." &&
+  sudo systemctl restart systemd-resolved`
+- **Pi-hole stops blocking**: Check `docker exec pihole grep listeningMode
+  /etc/pihole/pihole.toml` — must be `"ALL"`, not `"LOCAL"`
+- **Syncthing stops after SSH logout**: You missed `sudo loginctl enable-linger
+  tlaloch` — run it now
 
 ---
 
 ## Step 20: DNS update mode script
 
-The `dns-update-mode` script helps manage homebase's DNS when you need to run system updates without going through Pi-hole. It also includes diagnostics for fixing Pi-hole remote access.
+The `dns-update-mode` script helps manage homebase's DNS when you need to run
+system updates without going through Pi-hole. It also includes diagnostics for
+fixing Pi-hole remote access.
 
 ### 20.1 Installation
 
 The script lives at `~/.local/bin/dns-update-mode` on homebase.
 
-After installing, allow passwordless `sudo` for `resolvectl` (needed for toggling DNS):
+After installing, allow passwordless `sudo` for `resolvectl` (needed for
+toggling DNS):
 
 ```bash
-echo "%sudo ALL=(ALL) NOPASSWD: /usr/bin/resolvectl" | sudo tee /etc/sudoers.d/resolvectl
+echo "%sudo ALL=(ALL) NOPASSWD: /usr/bin/resolvectl" |
+  sudo tee /etc/sudoers.d/resolvectl
 sudo chmod 440 /etc/sudoers.d/resolvectl
 ```
 
@@ -1163,13 +1299,17 @@ If it shows `listeningMode = LOCAL`, run:
 dns-update-mode fix-pihole
 ```
 
-This is the most common reason Pi-hole stops working from remote Tailscale devices — the setting occasionally resets after Pi-hole container updates or restarts.
+This is the most common reason Pi-hole stops working from remote Tailscale
+devices — the setting occasionally resets after Pi-hole container updates or
+restarts.
 
 ---
 
 ## Step 21: Set up a new client machine
 
-Use this to set up a new Linux client with SSH to N9, Syncthing, dotfiles, and Neovim. Review the client-specific configuration and the N9 workspace snapshot at `/srv/files/workspace` before applying them.
+Use this to set up a new Linux client with SSH to N9, Syncthing, dotfiles, and
+Neovim. Review the client-specific configuration and the N9 workspace snapshot
+at `/srv/files/workspace` before applying them.
 
 ### 21.1 Tailscale
 
@@ -1205,7 +1345,8 @@ ssh n9 echo connected
 ssh-keygen -t ed25519 -C "you@example.com"
 ```
 
-- **GitHub**: add the pubkey (`~/.ssh/id_ed25519.pub`) at `https://github.com/settings/keys`.
+- **GitHub**: add the pubkey (`~/.ssh/id_ed25519.pub`) at
+  `https://github.com/settings/keys`.
 - **Gitea**: add the same pubkey at `http://n9:3000/user/settings/keys`.
 
 Test both:
@@ -1223,32 +1364,44 @@ systemctl --user enable --now syncthing
 ```
 
 - Open the web UI: `http://127.0.0.1:8384`.
-- **Add Remote Device** — the N9 (`homebase`), device ID `5RQ672R-7VYA66O-N77ZAUS-SUFIQ65-BUF7YLV-BQWTWT5-FMHIO5G-5WZCJQV`, address `tcp://100.77.72.6:22000, dynamic`.
-- On the N9, accept the new device in its Syncthing GUI — tunnel in with `ssh -L 8385:127.0.0.1:8384 n9` then open `http://127.0.0.1:8385`.
+- **Add Remote Device** — the N9 (`homebase`), device ID
+  `5RQ672R-7VYA66O-N77ZAUS-SUFIQ65-BUF7YLV-BQWTWT5-FMHIO5G-5WZCJQV`, address
+  `tcp://100.77.72.6:22000, dynamic`.
+- On the N9, accept the new device in its Syncthing GUI — tunnel in with `ssh -L
+  8385:127.0.0.1:8384 n9` then open `http://127.0.0.1:8385`.
 
 #### org — sync from homebase
 
 homebase hosts the `org` folder as its source of truth. Add it on this machine:
 
-- **Add Folder** → folder ID `2l9rt-tecrk`, path `~/org` → **Sharing** tab → check `homebase`.
+- **Add Folder** → folder ID `2l9rt-tecrk`, path `~/org` → **Sharing** tab →
+  check `homebase`.
 
 #### workspace — seed from the N9 snapshot, then sync
 
-homebase does **not** host the workspace in Syncthing — its backup is the rsync snapshot at `/srv/files/workspace`. Seed it once from there, then register it as a normal Syncthing folder:
+homebase does **not** host the workspace in Syncthing — its backup is the rsync
+snapshot at `/srv/files/workspace`. Seed it once from there, then register it as
+a normal Syncthing folder:
 
 ```bash
 rsync -aP --delete n9:/srv/files/workspace/ ~/workspace/
 ```
 
-- **Add Folder** → folder ID `gyra3-p2nen`, path `~/workspace/github.com/ManoloEsS` → **Sharing** tab → check the other devices that should keep it in sync.
+- **Add Folder** → folder ID `gyra3-p2nen`, path
+  `~/workspace/github.com/ManoloEsS` → **Sharing** tab → check the other devices
+  that should keep it in sync.
 
-> **Replacing the old machine**: the new machine gets a brand-new Syncthing device ID. Once it's online, remove the retired device from each folder's **Sharing** tab on homebase and workstation (and from the device list) so it stops syncing.
+> **Replacing the old machine**: the new machine gets a brand-new Syncthing
+> device ID. Once it's online, remove the retired device from each folder's
+> **Sharing** tab on homebase and workstation (and from the device list) so it
+> stops syncing.
 
 ### 21.5 Dotfiles and Neovim
 
 Choose the appropriate dotfiles repository for the client, review its
 dependencies and installation instructions, and preserve existing configuration
-before applying it. Install distribution packages with apt or dnf as appropriate.
+before applying it. Install distribution packages with apt or dnf as
+appropriate.
 
 Install tmux plugins (TPM) by starting tmux and pressing `prefix + I`.
 
@@ -1260,13 +1413,16 @@ git clone git@github.com:ManoloEsS/kickstart.nvim.git ~/.config/nvim
 
 ### 21.6 Samba mount (optional)
 
-Follow **Step 12 (Option B)** to auto-mount `/mnt/n9` so the N9 files live at `/mnt/n9`.
+Follow **Step 12 (Option B)** to auto-mount `/mnt/n9` so the N9 files live at
+`/mnt/n9`.
 
 ---
 
 ## Conflict-free workflow (Syncthing)
 
-Syncthing replaces the old Samba-centric workflow. Each machine has its own local copies of workspace and org files, updated automatically in the background.
+Syncthing replaces the old Samba-centric workflow. Each machine has its own
+local copies of workspace and org files, updated automatically in the
+background.
 
 ```
 homebase (server)
@@ -1285,10 +1441,14 @@ workstation (Arch desktop)
   +-- Git push/pull to Gitea/GitHub (same repos)
 ```
 
-- **Code**: work locally, commit + push. Syncthing is NOT a substitute for Git — use Git for version control.
-- **Files (org, documents)**: Syncthing handles bidirectional sync automatically. Versioning (Trash Can) protects against accidents.
-- **Samba still exists** for non-Syncthing devices — iPhone, media center, sending a single file to a friend.
-- **Avoid editing the same file on two machines simultaneously** — you'll get a `.syncthing.ConflictingCopy` file. Pick one, delete the other.
+- **Code**: work locally, commit + push. Syncthing is NOT a substitute for Git —
+  use Git for version control.
+- **Files (org, documents)**: Syncthing handles bidirectional sync
+  automatically. Versioning (Trash Can) protects against accidents.
+- **Samba still exists** for non-Syncthing devices — iPhone, media center,
+  sending a single file to a friend.
+- **Avoid editing the same file on two machines simultaneously** — you'll get a
+  `.syncthing.ConflictingCopy` file. Pick one, delete the other.
 
 ---
 
@@ -1362,7 +1522,7 @@ workstation (Arch desktop)
 ## Quick reference
 
 | What | Address |
-|---|---|---|
+|---|---|
 | N9 local IP | `192.168.1.100` |
 | N9 Tailscale IP | `100.x.x.x` (from `tailscale ip -4`) |
 | Samba share (local) | `smb://192.168.1.100/files` |
