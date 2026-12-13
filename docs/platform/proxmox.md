@@ -1,344 +1,210 @@
-# Homelab infrastructure runbook
+# Proxmox host
 
-**Date:** 2026-11-27  
-**Purpose:** Build a reproducible home lab for Linux administration,
-virtualization, networking, Ansible and infrastructure as code.
+The hypervisor layer: Proxmox VE on a physical machine, hosting the Ubuntu
+server VMs. This doc describes what the host needs and how it is laid out, in
+terms of roles rather than specific models, so it applies to any hardware that
+meets the requirements. The commands to build it are in the
+[deployment guide](../deployment-guide.md); the build this was developed on is
+recorded under [Reference build](#reference-build).
 
-## 1. Architecture and design decisions
+## Requirements
 
-- Proxmox VE runs directly on the physical hardware; keep the hypervisor
-  dedicated to virtualization.
-- Ubuntu Server 24.04 LTS runs in a KVM virtual machine rather than directly on
-  the hardware.
-- Use a reusable Ubuntu cloud image template, cloud-init for initial
-  provisioning, and Ansible from the main PC for OS and application
-  configuration.
-- Introduce OpenTofu later for automated VM provisioning through the Proxmox
-  API. It is not required for the current setup.
-- Use a bridged LAN connection (`vmbr0`), so guests have independent MAC and IP
-  addresses.
-- Use the 1 TB HDD as unencrypted Proxmox backup storage, separate from the VM
-  SSDs.
-- Prefer SSD-backed LVM-thin for VM disks, snapshots and cloning. Snapshots are
-  not independent backups.
+| Need | Minimum | Why |
+|---|---|---|
+| CPU | x86-64 with virtualization (Intel VT-x / AMD-V) | Proxmox runs KVM VMs |
+| RAM | 8 GiB | Proxmox ~2 GiB, server VM 6 GiB |
+| OS disk | Any disk, 64 GB or more | Proxmox itself and ISO images |
+| VM disk | SSD, 256 GB or more | VM root disk 80 GiB, Samba data 100 GiB, template |
+| Backup disk | Separate physical disk; an HDD is fine | Proxmox backups of the VMs |
+| Display | A display output during installation | The installer is graphical |
+| Network | Wired Ethernet; a router with DHCP reservations | Stable addresses |
+| Accounts | A Tailscale account | Remote access and tailnet DNS |
+
+### Disk roles
+
+- **The OS disk and VM disk can be the same SSD.** With one SSD, the installer's
+  `local-lvm` pool holds the VM disks; use `local-lvm` wherever the guide says
+  `vm-storage`.
+- **The backup disk must be a separate physical disk.** A backup on the disk it
+  protects is lost with that disk. Its size should at least match the VM data
+  being backed up, plus room for the retained copies.
+- **Backups on the same host do not survive host-wide loss** (fire, theft,
+  power damage). Keep an additional off-host copy of anything important.
+
+## Design decisions
+
+- **Proxmox runs directly on the hardware** and is kept dedicated to
+  virtualization; services run in VMs, not on the host.
+- **Ubuntu Server 24.04 LTS runs in a KVM VM**, cloned from a reusable cloud
+  image template and configured on first boot by cloud-init. Ansible, run from
+  the admin PC, does all later configuration.
+- **VM disks live on SSD-backed LVM-thin storage** (`vm-storage`), which
+  supports snapshots and fast clones. Snapshots are not backups.
+- **Backups go to directory storage on the backup disk** (`backup-hdd`),
+  unencrypted ext4, used only for backups. See [Backups](backups.md).
+- **Guests are bridged to the LAN** through `vmbr0`, a Layer 2 Linux bridge, so
+  each VM has its own MAC and IP address and the router treats it as a separate
+  device. The VM does not route through the Proxmox host.
+- **The management interface stays on the LAN.** It is never exposed to the
+  internet; remote administration goes through Tailscale.
+- **The storage names `vm-storage` and `backup-hdd` are fixed**, because the
+  deployment guide's commands refer to them.
 
 ```mermaid
 flowchart TD
-    PC[Main PC: Git, SSH, Ansible, future OpenTofu] --> LAN[Home LAN / router]
+    PC[Admin PC: Git, SSH, Ansible] --> LAN[Home LAN / router]
     LAN --> BR[Proxmox Linux bridge vmbr0]
-    BR --> PVE[Proxmox host: 192.168.1.23]
-    BR --> VM[Ubuntu VM 100: planned 192.168.1.100]
+    BR --> PVE[Proxmox host, static IP]
+    BR --> VM[Ubuntu server VM, reserved IP]
     BR --> FUT[Future VMs and containers]
-    T[Ubuntu template 9000] -. clone .-> VM
+    T[Ubuntu cloud image template] -. clone .-> VM
 ```
 
-## 2. Physical hardware
+## Firmware settings
 
-| Component | Configuration |
+Names and menu locations vary by vendor.
+
+| Setting | Value |
 |---|---|
-| Motherboard | MSI MS-7B84 (2.0); exact retail variant not verified |
-| CPU | AMD Ryzen 3 2300X, 4 cores / 4 threads, up to 4.0 GHz |
-| RAM | 24 GB installed; 23.41 GiB reported usable before reinstall |
-| GPU | AMD Radeon RX 570; retain initially because the CPU lacks integrated graphics |
-| Network | Realtek Ethernet (`nic0`, r8169); Wi-Fi `wlp39s0` unused |
-| Previous OS | Linux, encrypted Btrfs on Lexar SSD |
-
-### Physical disks and storage decisions
-
-| Original device | Model | Capacity | Role |
-|---|---|---:|---|
-| `/dev/sda` | Lexar 256GB SSD | 238.5 GiB | Proxmox OS, ISO images, secondary VM storage |
-| `/dev/sdc` | WD Blue SA510 2.5 500GB SATA SSD | 465.8 GiB | Primary VM storage, `vm-storage` (LVM-thin) |
-| `/dev/sdb` | WDC WD10EZEX-07WN4A0 SATA HDD | 931.5 GiB | Unencrypted ext4 backup storage, `backup-hdd` |
-
-Device letters can change. Always identify disks by model, capacity and serial
-before any destructive operation. The backup HDD is a separate physical disk but
-is installed in the same host; an off-host backup is still needed for protection
-against host-wide loss.
-
-### Hardware discovery commands
-
-Run on the original Linux installation or Proxmox as appropriate.
-
-```bash
-lsblk
-lsblk -d -o NAME,SIZE,MODEL,TRAN,ROTA
-lsblk -f
-sudo fdisk -l
-sudo dmidecode -t baseboard -t bios
-sudo dmidecode -t memory
-lscpu
-grep -c svm /proc/cpuinfo
-ip -br link
-lspci | grep -i ethernet
-```
-
-- `lsblk` displays disks, partitions and mounts; `ROTA=0` generally means SSD
-  and `ROTA=1` means rotational HDD. `lsblk -f` displays filesystem signatures,
-  including LUKS.
-- `fdisk -l` lists partition tables without changing them.
-- `dmidecode` reports motherboard, firmware and memory information; `lscpu`
-  reports CPU capabilities; `svm` indicates AMD virtualization extensions
-  exposed to Linux.
-- `ip -br link` and `lspci` identify network interfaces and Ethernet hardware.
-
-```bash
-# Install smartmontools if absent: apt on Ubuntu/Proxmox, dnf on Fedora
-# On Proxmox, run as root; omit sudo if necessary
-smartctl -H -A /dev/sda
-smartctl -H -A /dev/sdb
-smartctl -H -A /dev/sdc
-smartctl -x /dev/sda
-smartctl -x /dev/sdb
-smartctl -x /dev/sdc
-```
-
-SMART commands inspect health and attributes. All disks were reported as SMART
-PASSED in the Proxmox UI, but full SMART results and SA510 firmware verification
-were not supplied. Check the [SA510 firmware
-advisory](https://support-en.sandisk.com/app/answers/detailweb/a_id/50208/~/wd-blue-sa510-sata-ssd-critical-firmware-update)
-before relying on that SSD for important workloads.
-
-## 3. BIOS and Proxmox installation
-
-### BIOS preparation
-
-The MSI BIOS preparation was reported complete. Individual setting values were
-not independently recorded.
-
-| Setting | Recommended value |
-|---|---|
-| SVM Mode | Enabled (AMD virtualization) |
-| IOMMU | Enabled if planning PCIe passthrough; optional for ordinary VMs |
+| CPU virtualization (Intel VT-x, AMD SVM) | Enabled |
+| IOMMU (VT-d / AMD-Vi) | Only needed for PCIe passthrough |
 | Boot mode | UEFI |
 | SATA mode | AHCI |
-| Fast Boot | Disabled if available |
-| Restore after AC Power Loss | Power On if automatic restart is desired |
-| CPU power management | Auto/default; no overclocking needed |
+| Fast Boot | Disabled, if available |
+| Restore after AC power loss | Power On, so the host restarts by itself |
 
-SVM is generally under Overclocking → CPU Features on this MSI BIOS. Save with
-F10; use F11 to select the UEFI USB installer. Download:
-<https://www.proxmox.com/en/downloads/proxmox-virtual-environment/iso>.
+## Installation
 
-### Installation decisions
+- Install on the OS disk only, with the default ext4/LVM layout. This erases
+  that disk.
+- Configure management networking on the wired interface, not Wi-Fi.
+- Give the host a fully qualified name in the local domain (for example
+  `pve.home.arpa`) and a static management address outside the router's
+  dynamic DHCP range.
+- Use the free no-subscription package repository; no paid subscription is
+  needed. The subscription warning at login is expected.
+- The web UI (`https://<PROXMOX_IP>:8006`, user `root`, realm Linux PAM) uses a
+  self-signed certificate at first; check you are connecting to the right host
+  before accepting it.
 
-1. Boot the graphical Proxmox installer.
-2. Select only the Lexar 256 GB SSD, using default ext4/LVM storage. This
-   replaces the previous OS on that disk.
-3. Configure the root password and management networking.
-4. Use the Ethernet interface, not Wi-Fi.
+## Storage layout
 
-| Management parameter | Value |
-|---|---|
-| Hostname | `pve.home.arpa` (short name `pve` observed; FQDN recommended during install) |
-| Management IP | `192.168.1.23/24` |
-| Gateway | `192.168.1.1` |
-| DNS | `192.168.1.1` |
-| Bridge | `vmbr0` |
-| Web UI | `https://192.168.1.23:8006` |
-| Login | `root`, Linux PAM realm |
+| Storage | Type | Disk | Holds |
+|---|---|---|---|
+| `local` | Directory | OS disk | ISO images, templates (created by the installer) |
+| `local-lvm` | LVM-thin | OS disk | Unused unless OS and VM disks are combined |
+| `vm-storage` | LVM-thin | VM disk | VM and template disks |
+| `backup-hdd` | Directory, ext4 | Backup disk | Proxmox backups only |
 
-The web interface initially uses a self-signed certificate. Verify the host
-before accepting its certificate. Do not expose the management interface
-directly to the internet.
+LVM-thin allocates physical space only as guests write, so virtual disk sizes
+can add up to more than the pool. Monitor the pool's data and metadata usage
+and leave headroom for snapshots.
 
-### Free package repositories
+Disk device names (`/dev/sdX`) can change between boots. Identify disks by
+model, capacity and serial before any destructive step, and never wipe a disk
+that already holds a configured pool or backups.
 
-No paid subscription is required for this homelab. Under **Node → Updates →
-Repositories**, disable the Proxmox enterprise repository and unused Ceph
-enterprise repository (Ceph Tentacle was shown), enable the official
-no-subscription repository, and retain the Debian main, updates and security
-repositories. The no-subscription warning and login subscription popup are
-expected.
+## Networking and addressing
 
-Run in the Proxmox shell:
+- The LAN is a single IPv4 subnet behind the home router, which provides DHCP
+  and is the default gateway.
+- `home.arpa` is the local DNS suffix. A suffix alone creates no DNS records;
+  Pi-hole will hold them.
+- Proxmox has a static management address. Each VM gets its address from the
+  router through a DHCP reservation for its virtual MAC.
 
-```bash
-apt update
-apt full-upgrade
-reboot
-```
+### Address convention
 
-`apt update` refreshes package indexes; `apt full-upgrade` applies upgrades and
-dependency changes (review the proposed changes); `reboot` restarts the host.
-Future host reboots interrupt running guests unless migrated or shut down
-appropriately. Exact installed Proxmox release and update output were not
-recorded.
+Match the last octet of a guest's address to its Proxmox ID (VM 100 →
+`.100`). Templates such as 9000 are not running hosts and need no address.
 
-## 4. Proxmox storage setup
-
-The installer created `local` (directory storage for ISO images/templates) and
-`local-lvm` (LVM-thin guest disks) on the Lexar SSD.
-
-For the 500 GB SSD, the following GUI procedure was completed:
-
-1. Node → Disks: identify WD Blue SA510 by model and capacity.
-2. Confirm old data is no longer needed; wipe only that SSD.
-3. Node → Disks → LVM-Thin → Create: Thinpool.
-4. Select the 500 GB SSD, name it `vm-storage`, enable Add Storage, and create.
-
-**Do not repeat the wipe procedure on an already configured pool or backup
-disk.**
-
-Verification on Proxmox:
-
-```bash
-pvesm status
-ip -br addr
-```
-
-Recorded storage output from the initial SSD setup, before the backup HDD was
-added:
-
-| Storage | Type | Total (KiB) | Used (KiB) | Status |
-|---|---|---:|---:|---|
-| local | dir | 71017632 | 5146652 | active |
-| local-lvm | lvmthin | 148086784 | 0 | active |
-| vm-storage | lvmthin | 473604096 | 4688680 | active |
-
-`vm-storage` has about 451.66 GiB capacity. LVM-thin allocates physical space as
-guests write data; monitor data and metadata capacity and leave headroom for
-snapshots. Virtual disk sizes are not necessarily physical usage.
-
-### Backup HDD
-
-The 1 TB WDC HDD was repurposed as unencrypted ext4 directory storage named
-`backup-hdd`, mounted at `/mnt/pve/backup-hdd`. It is dedicated to Proxmox
-backups, not VM disks. Selected files from its former encrypted filesystem were
-copied to N9 before the disk was wiped. See [Backup setup](backups.md) for
-the schedule, retention, verification and limitations.
-
-## 5. Homelab networking and addressing
-
-### Network design
-
-- LAN: `192.168.1.0/24` (subnet mask `255.255.255.0`).
-- Default gateway and initial DNS: `192.168.1.1`.
-- Local DNS suffix: `home.arpa` (a suffix alone does not create DNS records).
-- Physical Ethernet `nic0` is connected to `vmbr0`, a Layer 2 Linux bridge.
-- Proxmox has a static management IP. Ubuntu has a separate virtual MAC address
-  and receives its IP from the router via DHCP.
-- The VM does not need Proxmox as a gateway, and the host's management IP does
-  not determine the VM's address. Both depend on the physical host and network
-  connectivity.
-
-### Address allocation convention (planned)
-
-Match the last octet of a VM's LAN IP address to its Proxmox VM ID. For example,
-VM 100 → `192.168.1.100`. Keep permanent addresses reserved on the router. For
-future LXC containers, IDs 150–179 can match their address octets as well;
-earlier examples using IDs 200–202 are superseded by this proposed convention.
-Templates such as 9000 are not running hosts and need no IP reservation.
-
-| Range (last octet) | Proposed purpose |
+| Last octet | Purpose |
 |---|---|
 | 1–19 | Network infrastructure |
 | 20–39 | Physical servers and hypervisors |
 | 40–99 | Personal devices |
 | 100–149 | VMs |
 | 150–179 | LXC containers |
-| 180–254 | General DHCP / expansion |
+| 180–254 | General DHCP |
 
-This is an addressing plan, not a verified router DHCP configuration. Existing
-devices do not yet conform to it. Reserve or exclude static addresses as
-supported by the router and avoid conflicts with DHCP leases. Some routers
-require reservations to be inside their DHCP pool.
+Some routers require reservations to be inside their DHCP pool; others require
+them outside it. Check that an address is free before reserving it.
 
-### Previously recorded versus target addresses
+## Capacity
 
-This table is historical: Ubuntu now uses `.100`, reserved for its virtual MAC.
-The previous occupant's new address has not been recorded.
+Reserve about 2–3 GiB of RAM for Proxmox itself. CPU cores are shared between
+guests, so on a small CPU, cores are usually the first limit. Start with the
+server VM and add guests as needed.
 
-| Device | ID | Current observed IP | Target IP | MAC |
-|---|---:|---|---|---|
-| Router | — | 192.168.1.1 | unchanged | — |
-| Proxmox (`pve`, router label `TLALOCH`) | — | 192.168.1.23 | 192.168.1.23 | 00:D8:61:79:FC:7D (router record; verify bridge MAC) |
-| Ubuntu Server | 100 | 192.168.1.39 | 192.168.1.100 | BC:24:11:89:F2:38 |
-| HOMEBASE | — | 192.168.1.100 | TBD, move to an unused address first | 0E:C0:00:4D:8B:54 |
-| Ubuntu template | 9000 | none | none | no reservation |
-| Future Ubuntu dev | 101 | — | 192.168.1.101 | generated when cloned |
-| Future Debian lab | 102 | — | 192.168.1.102 | generated when cloned |
+## Reference build
 
-The user intends to relocate the device occupying `.100` and assign `.100` to
-Ubuntu. The router identifies that occupant as HOMEBASE; the user's reference to
-“n9” has not been independently matched to HOMEBASE. Confirm the intended device
-before changing it. No new HOMEBASE address has been selected.
+The hardware this project was developed and tested on. It is one example that
+meets the requirements, not a requirement itself.
 
-### Apply reservations safely
+| Component | Model |
+|---|---|
+| Motherboard | MSI MS-7B84 (2.0) |
+| CPU | AMD Ryzen 3 2300X, 4 cores / 4 threads |
+| RAM | 24 GB |
+| GPU | AMD Radeon RX 570, needed only because the CPU has no integrated graphics |
+| Network | Realtek Ethernet (`nic0`, r8169) |
 
-1. Identify the device currently occupying `.100`, move it to an available
-   address, renew its lease and verify it no longer uses `.100`. Update any
-   clients relying on its old address.
-2. Verify `.100` is free in the router and not configured statically on another
-   device.
-3. Reserve `.100` for Ubuntu's MAC address. Keep Proxmox's `.23` static and
-   reserve/exclude it as appropriate.
-4. Reboot the Ubuntu guest or renew its DHCP lease; verify the new address
-   before updating Ansible inventory.
+| Role | Disk | Capacity | Storage |
+|---|---|---:|---|
+| OS disk | Lexar 256 GB SSD | 238.5 GiB | `local`, `local-lvm` |
+| VM disk | WD Blue SA510 500 GB SATA SSD | 465.8 GiB | `vm-storage` (~452 GiB) |
+| Backup disk | WDC WD10EZEX 1 TB HDD | 931.5 GiB | `backup-hdd` |
 
-```bash
-# Proxmox shell: confirm management MAC and network
-cat /sys/class/net/vmbr0/address
-ip -br addr
-# Reboot the guest only
-qm reboot 100
-```
+- **Firmware:** on this MSI board, SVM is under Overclocking → CPU Features.
+  F10 saves; F11 opens the boot menu for the USB installer.
+- **Host:** `pve.home.arpa` at `192.168.1.23/24`, gateway and initial DNS
+  `192.168.1.1`, bridge `vmbr0`.
+- **Guests:** VM 100 (`ubuntu-server`, 2 vCPU, 6 GiB RAM, 80 GiB root disk,
+  100 GiB data disk) and VM 101 (`ubuntu-test`). Template 9000.
 
-If the guest reboot command cannot complete, use a normal `sudo reboot` from the
-Ubuntu console. In Ubuntu:
+### Capacity plan for this build
 
-```bash
-ip -br addr
-hostname -I
-ip route
-```
-
-These show IP addresses and the routing table. The previously observed
-`tap100i0` is the virtual NIC on the Proxmox side for VM 100.
-
-## 9. Future capacity and maintenance
-
-| Guest | Proposed ID | vCPU | RAM | Disk |
+| Guest | ID | vCPU | RAM | Disk |
 |---|---:|---:|---:|---:|
-| Ubuntu Server (existing) | 100 | 2 | 6 GiB | 80 GiB |
-| Ubuntu development | 101 | 2 | 4 GiB | 40 GiB |
-| Debian lab | 102 | 2 | 2 GiB | 20 GiB |
-| DNS / AdGuard Home | 150 | 1 | 512 MiB | 4 GiB |
-| Tailscale | 151 | 1 | 512 MiB | 4 GiB |
-| Monitoring | 152 | 1 | 1 GiB | 16 GiB |
-| Ubuntu template | 9000 | — | 0 while stopped | 3.5 GiB currently |
+| Ubuntu server | 100 | 2 | 6 GiB | 80 GiB + 100 GiB data |
+| Ubuntu test | 101 | 2 | 2 GiB | 16 GiB + 2 GiB data |
+| Debian lab (planned) | 102 | 2 | 2 GiB | 20 GiB |
+| Monitoring (planned) | 152 | 1 | 1 GiB | 16 GiB |
+| Ubuntu template | 9000 | — | none while stopped | 3.5 GiB |
 
-Reserve approximately 3 GiB for Proxmox. Running all proposed guests would
-reserve approximately 17 GiB including the host, leaving about 6.41 GiB of the
-originally reported usable RAM before further overhead. CPU cores are shared;
-the four-thread CPU is likely to become the first compute bottleneck. Start with
-the main VM and add guests as needed.
+With about 3 GiB for Proxmox, all of these together reserve about 14 GiB of
+the 24 GB; the four-thread CPU is the likely bottleneck first.
 
-### Backup plan
+## Hardware notes
 
-VM 100 is backed up to the 1 TB `backup-hdd` on Monday and Thursday, with
-retention set to keep the last two backups. A manual backup and initial restore
-test have been performed. Arrange an additional off-host copy and continue
-testing restores as services and data are added. See [Backup setup](backups.md).
+Issues specific to the reference build. They are not part of the general
+deployment and do not apply to other hardware.
 
-### Future infrastructure as code
+### WD Blue SA510 SATA link resets
 
-OpenTofu can provision VMs through a suitably restricted Proxmox API token;
-cloud-init supplies initial access and Ansible configures the guest. Keep state
-files and credentials protected. The eventual workflow is `tofu apply` followed
-by `ansible-playbook playbooks/site.yaml`, once those definitions exist. Neither
-command is currently a complete deployment workflow.
+The SA510 had intermittent SATA link resets and I/O errors under Linux's
+default link power management. Keeping the SATA link at `max_performance`
+stopped them. The fix is a small boot-time service, deployed by its own
+playbook in `proxmox_setup/`; see [SA510 link policy](sa510-link-policy.md).
+
+It was added for this one disk. Its value to the project is the
+troubleshooting it took: reading kernel logs, ruling out cables and ports,
+running SMART tests, and finding and applying a targeted mitigation. Check the
+[SA510 firmware
+advisory](https://support-en.sandisk.com/app/answers/detailweb/a_id/50208/~/wd-blue-sa510-sata-ssd-critical-firmware-update)
+before relying on this model for important data.
+
+## Future
+
+OpenTofu could later create VMs through a restricted Proxmox API token, with
+cloud-init and Ansible continuing from there. It is not part of the current
+deployment.
 
 ## References
-
-These are reference links for future verification; this runbook is based on the
-setup conversation and supplied command output, not a fresh audit of the live
-host.
 
 - [Proxmox VE administration
   guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.html)
 - [Proxmox cloud-init support](https://pve.proxmox.com/wiki/Cloud-Init_Support)
+- [Proxmox ISO downloads](https://www.proxmox.com/en/downloads/proxmox-virtual-environment/iso)
 - [Ubuntu cloud images](https://cloud-images.ubuntu.com/)
 - [Cloud-init documentation](https://cloudinit.readthedocs.io/en/latest/)
-- [Ansible documentation](https://docs.ansible.com/)
-- [OpenTofu documentation](https://opentofu.org/docs/)

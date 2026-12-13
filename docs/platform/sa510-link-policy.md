@@ -1,5 +1,10 @@
 # WD Blue SA510 SATA link policy
 
+Specific to the [reference build](proxmox.md#reference-build): this step was
+added for one SSD model on one machine and is not part of the general
+deployment. It is kept as a record of troubleshooting a hardware-specific
+fault.
+
 ## Purpose and scope
 
 The 500 GB WD Blue SA510, serial `245212A00357`, experienced intermittent
