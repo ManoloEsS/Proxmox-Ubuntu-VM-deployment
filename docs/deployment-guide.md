@@ -250,14 +250,53 @@ answers SSH at `<SERVER_IP>` with your key, the root filesystem is about
 `samba-data`, not mounted, and its UUID is in the worksheet.
 
 ## 4. Add the host to the inventory
-<!-- hosts.yaml group (prod/test), host_vars file: samba_disk_uuid and per-host
-switches. -->
 
-*Where:*
+*Where:* admin PC, in `server_setup/`.
 
 *Steps:*
 
-*Done when:*
+1. In `hosts.yaml`, set the server's address under `prod`:
+
+   ```yaml
+   prod:
+     hosts:
+       ubuntu-server:
+         ansible_host: <SERVER_IP>
+   ```
+
+   The later steps use the name `ubuntu-server`. Remove the `test` host if
+   you have no test VM.
+2. In `group_vars/ubuntu_servers.yml`, set the values shared by all hosts:
+
+   ```yaml
+   admin_user: <ADMIN_USER>
+   lan_subnet: <LAN_CIDR>
+   ```
+
+   `<ADMIN_USER>` is the non-root account from step 2, never root. Ansible
+   connects as it over SSH (`ansible_user` follows `admin_user`) and runs
+   tasks as root through sudo, with the password from step 2.4 (`-K`). Samba
+   access and Gitea's file ownership are also set up for this account.
+
+3. In `host_vars/ubuntu-server.yml`, set the data disk and the services to
+   deploy:
+
+   ```yaml
+   samba_disk_uuid: <DATA_DISK_UUID>
+   pihole_enabled: true
+   gitea_enabled: true
+   ```
+
+   Tailscale is on by default (`tailscale_enabled`). Pi-hole web access is
+   turned on later, in step 8.
+
+*Done when:* both commands succeed. `ansible.cfg` checks host keys, so the
+server's key must already be known from the login in step 2.
+
+```bash
+mise exec -- ansible-inventory --graph
+mise exec -- ansible ubuntu-server -m ping
+```
 
 ## 5. Bootstrap
 <!-- bootstrap.yml with --check --diff, then a real run. -->
