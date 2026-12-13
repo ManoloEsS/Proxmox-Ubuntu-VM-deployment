@@ -5,6 +5,10 @@ Copy this file and fill it in as you follow the
 explains each value. Each value is decided at the step
 shown and then used where listed.
 
+Reference only: nothing reads this file. Ansible reads `hosts.yaml`,
+`group_vars` and `host_vars`, filled in step 4; after that, those files are
+the source of truth.
+
 | Value | Example | Yours | Decided in | Used in |
 |---|---|---|---|---|
 | `<LAN_CIDR>` | `192.168.1.0/24` | | Before you start | `group_vars`: `lan_subnet` |
