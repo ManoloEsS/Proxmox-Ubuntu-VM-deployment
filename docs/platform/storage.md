@@ -36,9 +36,9 @@ share the SSD's physical capacity and failure risks.
 2. The new virtual disk has been added to VM 100. Reconfirm its identity inside
    Ubuntu before creating a filesystem; never format an existing disk by
    assumption.
-3. Mount the ext4 filesystem persistently by UUID at `/srv/files`. Verify the mount
-   before storing data there: mounting over a populated directory hides its
-   existing contents while mounted.
+3. Mount the ext4 filesystem persistently by UUID at `/srv/files`. Verify the
+   mount before storing data there: mounting over a populated directory hides
+   its existing contents while mounted.
 4. Ensure Samba cannot silently write to the underlying root filesystem if the
    intended mount is unavailable.
 5. Create Gitea and Pi-hole directories on the root filesystem with

@@ -84,7 +84,8 @@ for checking the current policy.
 The rule can be evaluated against the SSD's current sysfs path:
 
 ```bash
-sudo udevadm test /sys/class/block/<SSD_DEVICE_NAME> 2>&1 | grep -E 'sa510-link-policy|SYSTEMD_WANTS'
+sudo udevadm test /sys/class/block/<SSD_DEVICE_NAME> 2>&1 |
+  grep -E 'sa510-link-policy|SYSTEMD_WANTS'
 ```
 
 This is a rule-evaluation test, not proof of a real reconnect. Do not unplug a

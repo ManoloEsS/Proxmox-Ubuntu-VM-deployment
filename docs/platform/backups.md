@@ -64,7 +64,8 @@ and addressing are safe.
 
 - The backup HDD is a separate physical disk from the primary VM SSD, but both
   are in the same host. It does not protect against every host-wide incident.
-- A backup is not validated until it can be restored. Periodically test restores.
+- A backup is not validated until it can be restored. Periodically test
+  restores.
 - Confirm backup jobs complete successfully and monitor disk capacity and disk
   health. Retention applies per guest, so total usage grows as guests are added.
 - Review that every intended guest disk is included in backups, especially after

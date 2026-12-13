@@ -10,7 +10,8 @@ Code: `server_setup/tasks/samba.yml`
 
 ## What the playbook does
 
-<!-- The tasks in order, in plain words. No commands; see the deployment guide. -->
+<!-- The tasks in order, in plain words. No commands; see the deployment guide.
+-->
 
 ## Variables and switches
 
