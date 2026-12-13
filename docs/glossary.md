@@ -35,6 +35,10 @@ the [worksheet](templates/worksheet.md).
 - **`<DATA_DISK_UUID>`:** The filesystem UUID of the VM's Samba data disk. The
   playbook mounts only this filesystem and refuses any other (`samba_disk_uuid`
   in `host_vars`).
+- **`<RESTORE_ID>`:** A free VM ID used only for the restore test in step
+  11, then destroyed.
+- **`<ARCHIVE>`:** The backup volume to restore, as `pvesm list` shows it
+  (`backup-hdd:backup/vzdump-qemu-...`).
 - **`<REPO_URL>`:** Where you clone this repository from.
 
 ## Fixed names

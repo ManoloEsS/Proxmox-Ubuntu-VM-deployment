@@ -479,21 +479,67 @@ git clone ssh://git@<SERVER_IP>:222/<user>/<repo>.git
 ```
 
 ## 11. Backups
-<!-- Proxmox backup job for the VMs and the data disk, plus a restore test;
-link to docs/platform/backups.md. -->
 
-*Where:*
+*Where:* Proxmox web UI or shell (as root), then the VM console. Details:
+[Backups](platform/backups.md).
 
 *Steps:*
 
-*Done when:*
+1. Set retention on the backup storage and create the job, with either
+   option.
+   - **Web UI:** **Datacenter → Storage → `backup-hdd` → Edit → Backup
+     Retention**: Keep Last 2. Then **Datacenter → Backup → Add**: storage
+     `backup-hdd`, schedule `mon,thu 02:00`, the server VM, mode Snapshot,
+     compression ZSTD, **Repeat missed** on.
+   - **Shell:**
+
+     ```bash
+     pvesm set backup-hdd --prune-backups keep-last=2
+     pvesh create /cluster/backup --storage backup-hdd \
+       --schedule 'mon,thu 02:00' --vmid <VM_ID> --mode snapshot \
+       --compress zstd --repeat-missed 1
+     ```
+
+2. Run the job once by hand (**Run now** in the web UI) and wait for
+   `TASK OK`.
+3. Test a restore to a spare VM ID. The copy has the same Tailscale identity
+   and services as the server, so disconnect its network before starting
+   it, and check it from the Proxmox console:
+
+   ```bash
+   pvesm list backup-hdd --vmid <VM_ID>
+   qmrestore <ARCHIVE> <RESTORE_ID> --storage vm-storage --unique 1
+   NET=$(qm config <RESTORE_ID> | sed -n 's/^net0: //p')
+   qm set <RESTORE_ID> --net0 "$NET,link_down=1"
+   qm start <RESTORE_ID>
+   ```
+
+   In the console, check that `smbd` and the containers run and that the
+   files under `/srv/files/shared` are there. Then remove the copy:
+
+   ```bash
+   qm stop <RESTORE_ID> && qm destroy <RESTORE_ID> --purge
+   ```
+
+*Done when:* the job's first run ends with `TASK OK`, and the restored copy
+booted with its services and Samba files.
 
 ## 12. Final checks
-<!-- Short checklist across all services, linking to each module's Verify
-section. -->
 
-*Where:*
+*Where:* admin PC and a LAN client.
 
-*Steps:*
+*Steps:* run through each module's **Verify** list:
 
-*Done when:*
+- [Bootstrap](modules/bootstrap.md#verify): guest agent, Tailscale
+- [Firewall](modules/firewall.md#verify): rules and default deny
+- [Samba](modules/samba.md#verify): mount, `smbd`, client access
+- [Docker](modules/docker.md#verify): Engine and Compose
+- [Pi-hole](modules/pihole.md#verify): DNS, blocking, web UI, host resolver
+- [Gitea](modules/gitea.md#verify): web UI, clone over SSH and HTTP
+- [Backups](platform/backups.md#verify): scheduled job, restore tested
+
+Then reboot the VM once and repeat the Samba, Pi-hole and Gitea checks:
+every service must come back without manual steps.
+
+*Done when:* every list passes, including after the reboot, and both
+deployment playbooks report `changed=0`.
