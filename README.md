@@ -1,138 +1,98 @@
 # Linux Server & Network Infrastructure Lab
 
-A documented homelab project demonstrating Linux server administration,
-networking, service deployment, security, troubleshooting, and operational
-support.
+A homelab that turns one small machine into a self-hosted server: a Proxmox
+VE host running an Ubuntu Server VM with file sharing, Git hosting and
+network-wide DNS filtering, reachable from the LAN and over Tailscale. The
+server is built and maintained with Ansible, and every step, decision and
+limitation is documented so it can be rebuilt on any hardware that meets
+the requirements.
 
-## Project Summary
+It demonstrates Linux administration, networking, service deployment,
+security and documentation:
 
-This project configures a small computer as a self-hosted Ubuntu Server
-platform. The server provides:
-
-- Samba network file sharing
-- Gitea Git hosting
-- Pi-hole DNS filtering
-- Docker-based service isolation
-- SSH administration
-- Tailscale remote access
-- Network-level firewall and DNS configuration
-
-The documentation is written as both a rebuildable technical reference and a
-portfolio of entry-level IT support skills.
-
-## Project Objectives
-
-- Install and administer Ubuntu Server.
-- Configure secure remote administration with SSH.
-- Apply updates, firewall rules, users, permissions, and service management.
-- Design and document a small IPv4 network.
-- Configure DHCP reservations, DNS, routing, and NAT considerations.
-- Deploy and maintain services with Docker Compose.
-- Diagnose service, connectivity, authentication, and name-resolution problems.
-- Document changes, verification steps, limitations, and recovery procedures.
+| Area | Shown by |
+|---|---|
+| Virtualisation | Proxmox host, LVM-thin storage, cloud-init VM templates, scheduled backups with a restore test |
+| Linux administration | Packages, users and groups, systemd units and overrides, mounts, sudo |
+| Networking | Addressing plan, DHCP reservations, DNS, host firewall, Tailscale tailnet |
+| Services | Samba, Docker Compose, Pi-hole, Gitea |
+| Automation | Idempotent Ansible playbooks, check mode, per-host switches, templates |
+| Security | Key-based SSH, deny-by-default firewall, pinned repository keys and images, no exposure to the internet |
 
 ## Architecture
 
-```text
-Internet
-   |
-Home gateway/router
-   |
-LAN: 192.168.1.0/24
-   |
-   +-- Server: <SERVER_LAN_IP>
-   |     +-- Samba file service
-   |     +-- Gitea Git service
-   |     +-- Pi-hole DNS service
-   |     +-- Docker
-   |     +-- SSH
-   |
-   +-- Client devices
-
-Remote clients
-   |
-Tailscale encrypted network
-   |
-Server: <SERVER_TAILSCALE_IP>
+```mermaid
+flowchart TB
+  internet((Internet)) --- router[Router: DHCP, NAT]
+  router --- lan[LAN]
+  lan --- pve
+  lan --- clients[LAN clients]
+  tailnet[Tailscale tailnet] --- remote[Remote clients]
+  subgraph pve[Proxmox VE host]
+    vm[Ubuntu Server VM]
+  end
+  tailnet --- vm
+  vm --- samba[Samba]
+  vm --- docker[Docker]
+  docker --- pihole[Pi-hole]
+  docker --- gitea[Gitea]
 ```
 
-The documentation uses placeholders instead of real addresses, credentials,
-device IDs, or other sensitive infrastructure details.
+Clients on the LAN and the tailnet use Pi-hole for DNS, which forwards to
+Cloudflare. The server itself resolves through Cloudflare directly, so it
+keeps working when Pi-hole is down. Nothing is published to the internet.
 
-## Skills Demonstrated
+## Services
 
-| Area                 | Demonstrated skills                                                                           |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| Linux administration | Ubuntu installation, packages, users, permissions, systemd, storage, logs, and SSH            |
-| Networking           | IPv4 addressing, DHCP, DNS, routing, NAT, ports, firewall rules, and VPN connectivity         |
-| Service support      | Samba, Gitea, Pi-hole, Docker Compose, health checks, and logs                                |
-| Security             | Least-privilege access, SSH keys, UFW, restricted service exposure, and secret handling       |
-| Troubleshooting      | Reproducing symptoms, testing hypotheses, reading logs, applying fixes, and verifying results |
-| Operations           | Updates, backups, recovery procedures, maintenance, documentation, and escalation boundaries  |
+| Service | Port | Reached from | Details |
+|---|---|---|---|
+| SSH | 22/tcp | LAN, tailnet (Tailscale SSH) | [Bootstrap](docs/modules/bootstrap.md) |
+| Samba | 445/tcp | LAN, tailnet | [Samba](docs/modules/samba.md) |
+| Pi-hole DNS | 53/udp, 53/tcp | LAN, tailnet | [Pi-hole](docs/modules/pihole.md) |
+| Pi-hole web UI | 80/tcp | LAN, tailnet, once enabled | [Pi-hole](docs/modules/pihole.md) |
+| Gitea web | 3000/tcp | LAN, tailnet | [Gitea](docs/modules/gitea.md) |
+| Gitea SSH | 222/tcp | LAN, tailnet | [Gitea](docs/modules/gitea.md) |
 
-## Documentation Path
+All ports are controlled by one firewall rule list; see
+[Firewall](docs/modules/firewall.md). Pi-hole and Gitea run on
+[Docker](docs/modules/docker.md) with host networking.
 
-- [Proxmox setup and maintenance](proxmox/proxmox.md)
-- [Proxmox backup setup](proxmox/backup_setup.md)
-- [Ubuntu VM provisioning and initial
-  access](ubuntu_server_setup/vm-provisioning.md)
-- [Ubuntu Ansible setup plan](ubuntu_server_setup/ansible-setup.md)
-- [Legacy N9 server guide](ubuntu_server_setup/n9-server-guide.md) (historical;
-  review assumptions before use)
+## Repository layout
 
-Read the core modules in this order:
+```text
+proxmox_setup/       Host playbook specific to the reference build (SA510)
+server_setup/        Ansible for the Ubuntu VM
+  ansible.cfg, hosts.yaml, group_vars/, host_vars/
+  bootstrap.yml        Base packages, guest agent, Tailscale
+  server_deployment.yaml   Firewall, Samba, Docker, Pi-hole, Gitea
+  tasks/, templates/
+docs/
+  deployment-guide.md  Every step, in order
+  glossary.md          Placeholders and fixed names
+  modules/             One doc per playbook phase
+  platform/            Proxmox host, VM provisioning, backups
+  templates/           Worksheet to fill in while deploying
+```
 
-1. [Project Overview](ubuntu_server_setup/desired_state/00-project-overview.md)
-2. [Architecture and Network
-   Plan](ubuntu_server_setup/desired_state/01-architecture-and-network-plan.md)
-3. [Ubuntu Server
-   Installation](ubuntu_server_setup/desired_state/02-install-ubuntu-server.md)
-4. [Linux Baseline, Access, and
-   Firewall](ubuntu_server_setup/desired_state/03-linux-baseline-access-and-firewall.md)
-5. [Networking, DNS, and Router
-   Configuration](ubuntu_server_setup/desired_state/04-networking-dns-and-router.md)
-6. [SSH and
-   Tailscale](ubuntu_server_setup/desired_state/05-ssh-and-tailscale.md)
-7. [Docker Host](ubuntu_server_setup/desired_state/06-docker-host.md)
-8. [Samba File
-   Service](ubuntu_server_setup/desired_state/07-samba-file-service.md)
-9. [Gitea Git
-   Service](ubuntu_server_setup/desired_state/08-gitea-git-service.md)
-10. [Pi-hole DNS
-    Service](ubuntu_server_setup/desired_state/09-pihole-dns-service.md)
-11. [Validation and Acceptance
-    Tests](ubuntu_server_setup/desired_state/10-validation-and-acceptance-tests.md)
-12. [Operations, Backups, and
-    Recovery](ubuntu_server_setup/desired_state/11-operations-backups-and-recovery.md)
-13. [Troubleshooting
-    Playbooks](ubuntu_server_setup/desired_state/12-troubleshooting-playbooks.md)
+## Where to start
 
-Optional home-lab extensions are discussed in the project overview; a separate
-extensions document has not yet been created.
+Follow the [deployment guide](docs/deployment-guide.md). It starts with the
+hardware requirements and the tools on the admin PC, and ends with a
+verified, backed-up server. The [glossary](docs/glossary.md) explains every
+placeholder, and the [worksheet](docs/templates/worksheet.md) records your
+values.
 
-## Evidence Approach
+## Status and roadmap
 
-Each module records:
+The deployment is automated and tested on a test VM; the
+production VM is next. Planned after that:
 
-- The problem or support scenario.
-- The technical objective.
-- The implementation decisions.
-- The commands or configuration used.
-- The expected verification results.
-- Common failure modes and diagnostic steps.
-- Security and recovery considerations.
-- Sanitized evidence suitable for a public portfolio.
+- DNS names for the services (`git.home.arpa`) through Pi-hole local
+  records, so Gitea's URLs work from the tailnet too.
+- IPv6 on the LAN firewall rules.
+- An off-host copy of the backups, and alerts on failed backup jobs.
+- A second DNS server, so clients keep DNS when the VM is down.
+- Provisioning the VMs with OpenTofu.
 
-## Scope and Limitations
-
-This is a single-server homelab project, not a production environment. It does
-not provide high availability, enterprise monitoring, redundant storage, or a
-production service-level agreement.
-
-The documentation will identify these limitations and explain possible future
-improvements rather than presenting the lab as production-ready.
-
-## Project Status
-
-This project is maintained as a modular documentation set. Core procedures are
-validated and updated as each module is completed.
+This is a single-server homelab, not a production environment: no high
+availability, redundant storage or monitoring.
