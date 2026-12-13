@@ -16,15 +16,15 @@
       ansible.builtin.import_tasks: tasks/docker.yml
       tags: [docker]
 
-    - name: Import Gitea tasks
-      ansible.builtin.import_tasks: tasks/gitea.yml
-      when: gitea_enabled | bool
-      tags: [gitea]
-
     - name: Import Pi-hole tasks
       ansible.builtin.import_tasks: tasks/pihole.yml
       when: pihole_enabled | bool
       tags: [pihole]
+
+    - name: Import Gitea tasks
+      ansible.builtin.import_tasks: tasks/gitea.yml
+      when: gitea_enabled | bool
+      tags: [gitea]
 
   handlers:
     - name: Reload systemd
