@@ -56,6 +56,13 @@ SSH key exists, and the worksheet has the LAN subnet and gateway.
    either the web UI or the shell below.
 4. Reference build only: apply the
    [SA510 link policy](platform/sa510-link-policy.md).
+5. Install Tailscale on the host for remote administration, then approve it
+   in the Tailscale admin console:
+
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   tailscale up
+   ```
 
 ### Option A: web UI
 
@@ -83,7 +90,8 @@ As root on the Proxmox host. The repository files are for Proxmox VE 9
 
    ```bash
    for f in /etc/apt/sources.list.d/{pve-enterprise,ceph}.sources; do
-     [ -f "$f" ] && ! grep -q '^Enabled:' "$f" && echo 'Enabled: no' >> "$f"
+     [ -f "$f" ] || continue
+     sed -i '/^Enabled:/d' "$f" && echo 'Enabled: false' >> "$f"
    done
    cat > /etc/apt/sources.list.d/proxmox.sources <<'SOURCES'
    Types: deb
@@ -132,17 +140,79 @@ As root on the Proxmox host. The repository files are for Proxmox VE 9
      --is_mountpoint yes
    ```
 
-*Done when:* `pvesm status` shows `vm-storage` and `backup-hdd` active, and
-the web UI answers at `https://<PROXMOX_IP>:8006`.
+*Done when:* `pvesm status` shows `vm-storage` and `backup-hdd` active, the
+web UI answers at `https://<PROXMOX_IP>:8006`, and the host is in the tailnet
+(`tailscale status`).
 
 ## 2. Create the VM
-<!-- Link to docs/platform/vm-provisioning.md. -->
 
-*Where:*
+*Where:* Proxmox shell and web UI, the router, then the new VM. Background:
+[VM provisioning](platform/vm-provisioning.md).
 
 *Steps:*
 
-*Done when:*
+1. Build the template, once per host (shell only, as root). Skip this if
+   template 9000 already exists.
+
+   ```bash
+   IMG=ubuntu-24.04-server-cloudimg-amd64.img
+   URL=https://cloud-images.ubuntu.com/releases/24.04/release
+   mkdir -p /root/cloud-images && cd /root/cloud-images
+   wget "$URL/$IMG" "$URL/SHA256SUMS"
+   sha256sum --check --ignore-missing SHA256SUMS
+   qm create 9000 --name ubuntu-2404-template --memory 2048 --cores 2 \
+     --cpu host --net0 virtio,bridge=vmbr0 --scsihw virtio-scsi-pci \
+     --scsi0 "vm-storage:0,import-from=$PWD/$IMG,discard=on,ssd=1" \
+     --ide2 vm-storage:cloudinit --boot order=scsi0 \
+     --serial0 socket --vga serial0 --agent enabled=1 --ipconfig0 ip=dhcp
+   qm template 9000
+   ```
+
+2. Clone the server VM and set its size and cloud-init values, using either
+   the web UI or the shell below. Do not start it yet.
+3. On the router, reserve `<SERVER_IP>` for the VM's MAC address (shown on
+   the VM's **Hardware → Network Device**, or by `qm config <VM_ID>`).
+4. Start the VM (**Start**, or `qm start <VM_ID>`), log in and make sudo
+   require the password:
+
+   ```bash
+   ssh <ADMIN_USER>@<SERVER_IP>
+   cloud-init status --wait
+   echo '<ADMIN_USER> ALL=(ALL:ALL) PASSWD:ALL' |
+     sudo tee /etc/sudoers.d/99-sudo-password >/dev/null
+   sudo chmod 0440 /etc/sudoers.d/99-sudo-password && sudo visudo -c
+   sudo -k; sudo -n true   # must fail
+   sudo whoami             # must prompt, then print root
+   ```
+
+### Option A: web UI
+
+1. Right-click template 9000 → **Clone**: mode **Full Clone**, target storage
+   `vm-storage`, VM ID `<VM_ID>`, name `ubuntu-server`.
+2. **Hardware:** memory 6144 MiB; select the hard disk → **Disk Action →
+   Resize** to 80 GiB.
+3. **Cloud-Init:** user `<ADMIN_USER>`, a password, DNS domain `<DOMAIN>`, DNS
+   server `<GATEWAY_IP>`, your SSH public key, IP config DHCP. Then
+   **Regenerate Image**.
+
+### Option B: shell
+
+As root, with your public key copied to the host (here `/root/admin.pub`):
+
+```bash
+qm clone 9000 <VM_ID> --name ubuntu-server --full 1 --storage vm-storage
+qm resize <VM_ID> scsi0 80G
+read -rsp 'VM password: ' PW; echo
+qm set <VM_ID> --memory 6144 --cores 2 --ciuser <ADMIN_USER> \
+  --cipassword "$PW" --sshkeys /root/admin.pub \
+  --searchdomain <DOMAIN> --nameserver <GATEWAY_IP>
+unset PW
+```
+
+*Done when:* the VM meets
+[Ready for Ansible](platform/vm-provisioning.md#ready-for-ansible-when): it
+answers SSH at `<SERVER_IP>` with your key, the root filesystem is about
+80 GiB (`df -h /`), and sudo asks for the password.
 
 ## 3. Attach the data disk
 <!-- Add the Samba data disk to the VM, format it ext4 and record its UUID;
