@@ -1,6 +1,0 @@
-# legacy/ is kept only until the new docs replace it: check line length only.
-default: false
-MD013:
-  line_length: 80
-  tables: false
-  stern: true
