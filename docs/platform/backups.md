@@ -55,6 +55,6 @@ created in step 1.
 
 - Backup disk: 1 TB WD HDD, ext4, `/mnt/pve/backup-hdd`.
 - Job: VM 100, `mon,thu 02:00`, the settings above.
-- First test: a manual backup completed with `TASK OK` and was restored as VM
-  110 with its network disconnected; it booted. That test predates the
-  services, so a full restore test (services and Samba data) is still due.
+- Restore test (2026-12-13): the rebuilt server's backup was restored as VM
+  110 with its network disconnected; Samba, Docker, both containers and the
+  data disk came up. The copy was then destroyed.
