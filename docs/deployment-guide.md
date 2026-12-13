@@ -265,8 +265,8 @@ answers SSH at `<SERVER_IP>` with your key, the root filesystem is about
          ansible_host: <SERVER_IP>
    ```
 
-   The later steps use the name `ubuntu-server`. Remove the `test` host if
-   you have no test VM.
+   The later steps use the name `ubuntu-server`. To try a change first,
+   clone the VM and add the clone as a second host.
 2. In `group_vars/ubuntu_servers.yml`, set the values shared by all hosts:
 
    ```yaml

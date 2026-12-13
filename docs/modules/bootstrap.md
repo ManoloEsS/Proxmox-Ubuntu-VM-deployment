@@ -37,7 +37,7 @@ VM, before `server_deployment.yaml`, and is safe to rerun.
 
 | Variable | Default | Set in | Effect |
 |---|---|---|---|
-| `tailscale_enabled` | `true` | `group_vars`; `false` for the test VM in its `host_vars` | Installs and configures Tailscale |
+| `tailscale_enabled` | `true` | `group_vars`; override per host in `host_vars` | Installs and configures Tailscale |
 | `tailscale_gpg_sha256` | pinned hash | `group_vars` | Expected SHA-256 of Tailscale's signing key |
 
 ## Decisions and why

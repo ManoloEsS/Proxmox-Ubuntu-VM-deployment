@@ -6,7 +6,3 @@ all:
           hosts:
             ubuntu-server:
               ansible_host: 192.168.1.100
-        test:
-          hosts:
-            ubuntu-test:
-              ansible_host: 192.168.1.58

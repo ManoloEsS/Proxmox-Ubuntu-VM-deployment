@@ -163,20 +163,20 @@ meets the requirements, not a requirement itself.
   F10 saves; F11 opens the boot menu for the USB installer.
 - **Host:** `pve.home.arpa` at `192.168.1.23/24`, gateway and initial DNS
   `192.168.1.1`, bridge `vmbr0`.
-- **Guests:** VM 100 (`ubuntu-server`, 2 vCPU, 6 GiB RAM, 80 GiB root disk,
-  100 GiB data disk) and VM 101 (`ubuntu-test`). Template 9000.
+- **Guests:** VM 100 (`server`, 2 vCPU, 6 GiB RAM, 80 GiB root disk,
+  100 GiB data disk) and template 9000. Changes are tested on temporary
+  clones of VM 100.
 
 ### Capacity plan for this build
 
 | Guest | ID | vCPU | RAM | Disk |
 |---|---:|---:|---:|---:|
 | Ubuntu server | 100 | 2 | 6 GiB | 80 GiB + 100 GiB data |
-| Ubuntu test | 101 | 2 | 2 GiB | 16 GiB + 2 GiB data |
 | Debian lab (planned) | 102 | 2 | 2 GiB | 20 GiB |
 | Monitoring (planned) | 152 | 1 | 1 GiB | 16 GiB |
 | Ubuntu template | 9000 | — | none while stopped | 3.5 GiB |
 
-With about 3 GiB for Proxmox, all of these together reserve about 14 GiB of
+With about 3 GiB for Proxmox, all of these together reserve about 12 GiB of
 the 24 GB; the four-thread CPU is the likely bottleneck first.
 
 ## Hardware notes

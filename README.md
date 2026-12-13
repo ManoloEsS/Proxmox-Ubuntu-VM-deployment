@@ -84,8 +84,8 @@ values.
 
 ## Status and roadmap
 
-The deployment is automated and tested on a test VM; the
-production VM is next. Planned after that:
+The deployment is automated, and the production VM has been rebuilt from
+scratch by following the deployment guide. Planned next:
 
 - DNS names for the services (`git.home.arpa`) through Pi-hole local
   records, so Gitea's URLs work from the tailnet too.

@@ -79,8 +79,7 @@ must include both disks.
 | ID | Name | vCPU | RAM | Disks |
 |---|---|---:|---:|---|
 | 9000 | `ubuntu-2404-template` | 2 | 2 GiB | 3.5 GiB (image) |
-| 100 | `ubuntu-server` | 2 | 6 GiB | 80 GiB root, 100 GiB data |
-| 101 | `ubuntu-test` | 2 | 2 GiB | 16 GiB root, 2 GiB data |
+| 100 | `server` | 2 | 6 GiB | 80 GiB root, 100 GiB data |
 
 VM 100's cloud-init settings: user `manoloess`, search domain `home.arpa`,
 DNS server `192.168.1.1`, DHCP, reserved address `192.168.1.100`.
