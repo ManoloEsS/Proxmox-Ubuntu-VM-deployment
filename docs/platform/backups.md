@@ -1,75 +1,60 @@
-# Proxmox backup setup
+# Backups
 
-## Purpose and storage
+Proxmox backs up whole VMs, including the Samba data disk, to the `backup-hdd`
+storage on a separate physical disk. The commands are in the
+[deployment guide](../deployment-guide.md), step 11; the backup disk itself is
+created in step 1.
 
-The 1 TB WDC WD10EZEX-07WN4A0 HDD is dedicated to Proxmox backup storage.
-It was wiped and formatted as ext4 after selected files from its previous
-encrypted filesystem were copied to the N9 and verified. The copy excluded
-`timeshift`, `.cache`, `.docker`, `.local`, `.var` and `.snapshots` directories;
-it was a file copy, not a complete Btrfs or metadata backup.
+## Design decisions
+
+- **Whole-VM backups with Proxmox's built-in job** (vzdump), not file-level
+  backups inside the guest. A restore gives back a complete, bootable VM.
+- **Every disk of each VM is included**, in particular the Samba data disk.
+  Check this whenever a disk is added; a disk with backup turned off is skipped
+  silently.
+- **Snapshot mode with the QEMU guest agent**, so running VMs are backed up
+  without downtime and with filesystems frozen during the snapshot. This is
+  crash-consistent for applications; services with databases may need their
+  own dumps later.
+- **Retention is set on the storage** (Keep Last), so every job writing to
+  `backup-hdd` follows it unless a job overrides it.
+- **Backups are unencrypted.** They contain all guest data, so access to the
+  Proxmox host and the backup disk must be restricted.
+- **A backup counts only once it has been restored.** Restores are tested to an
+  unused VM ID with its network disconnected, so the copy cannot conflict with
+  the running server.
+
+## Settings
 
 | Setting | Value |
 |---|---|
-| Proxmox storage ID | `backup-hdd` |
-| Mount point | `/mnt/pve/backup-hdd` |
-| Filesystem | ext4 |
-| Encryption | None |
-| Content | Backup |
-| Capacity | Approximately 931.5 GiB |
-
-The disk was `/dev/sdb` during setup, but device names can change. Identify a
-disk by model, capacity and serial before any destructive operation.
-Unencrypted backup archives can contain sensitive guest data; restrict access
-to the Proxmox host and its backup storage.
-
-## Backup job
-
-The job was configured in **Datacenter → Backup**:
-
-| Setting | Value |
-|---|---|
-| Guest selection | VM 100 (`ubuntu-server`) |
-| Storage | `backup-hdd` |
-| Schedule | `mon,thu 02:00`, in the Proxmox host's time zone |
+| Storage | `backup-hdd` (content: backup only) |
+| Guests | The server VM (add others as needed) |
+| Schedule | Twice a week at night, e.g. `mon,thu 02:00` |
 | Mode | Snapshot |
 | Compression | ZSTD |
 | Repeat missed | Enabled |
-| Fleecing | Disabled |
+| Retention | Keep Last 2 |
 
-The storage's backup retention policy is **Keep Last: 2**, with the other
-retention fields empty. This keeps the two most recent backups per guest when
-the job uses the storage default; job-specific retention can override it.
-Review retention when adding guests or creating other jobs.
+## Verify
 
-Snapshot mode and the QEMU guest agent help coordinate a running VM backup,
-but they do not guarantee application-level consistency for every workload.
-Review backup procedures for databases and other stateful applications as
-services are added.
+- The job's last run ends with `TASK OK`.
+- A restore to a spare VM ID boots, and the services and Samba files are
+  present.
+- `backup-hdd` has room for the retained backups of every guest; retention is
+  per guest, so usage grows as guests are added.
 
-## Initial backup and restore test
+## Limitations
 
-The job was run manually for VM 100 and completed with **`TASK OK`**.
-The backup was restored as a separate VM, ID **110**, without overwriting VM
-100. Its network was disconnected to prevent conflicts with the running
-server. The restored VM booted and appeared as expected during inspection.
-The test VM was subsequently removed along with its virtual disks.
+- The backup disk is in the same host as the VMs. Fire, theft or a power surge
+  can take both, so keep an off-host copy of anything important.
+- Backups are not monitored or alerted on yet; failed jobs are only visible in
+  the Proxmox task log.
 
-This was an initial restore-and-boot test, not a documented application-level
-recovery test. Repeat it after deploying services and verify login, filesystem
-contents, service operation and application data. Restore to an unused VM ID
-and keep the test guest isolated from the production network until its identity
-and addressing are safe.
+## Reference build
 
-## Limitations and ongoing checks
-
-- The backup HDD is a separate physical disk from the primary VM SSD, but both
-  are in the same host. It does not protect against every host-wide incident.
-- A backup is not validated until it can be restored. Periodically test
-  restores.
-- Confirm backup jobs complete successfully and monitor disk capacity and disk
-  health. Retention applies per guest, so total usage grows as guests are added.
-- Review that every intended guest disk is included in backups, especially after
-  adding disks or changing storage.
-- Maintain a separate off-host copy of important data and backups. The N9 copy
-  of selected old files is not a backup of future VM or Samba data.
-- The WDC disk's full SMART health has not been recorded.
+- Backup disk: 1 TB WD HDD, ext4, `/mnt/pve/backup-hdd`.
+- Job: VM 100, `mon,thu 02:00`, the settings above.
+- First test: a manual backup completed with `TASK OK` and was restored as VM
+  110 with its network disconnected; it booted. That test predates the
+  services, so a full restore test (services and Samba data) is still due.

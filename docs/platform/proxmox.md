@@ -100,6 +100,10 @@ LVM-thin allocates physical space only as guests write, so virtual disk sizes
 can add up to more than the pool. Monitor the pool's data and metadata usage
 and leave headroom for snapshots.
 
+`backup-hdd` is mounted with `nofail` and registered as a mount point in
+Proxmox: a failed backup disk does not stop the host from booting, and backups
+fail instead of silently filling the root filesystem when it is missing.
+
 Disk device names (`/dev/sdX`) can change between boots. Identify disks by
 model, capacity and serial before any destructive step, and never wipe a disk
 that already holds a configured pool or backups.
