@@ -488,7 +488,7 @@ git clone ssh://git@<SERVER_IP>:222/<user>/<repo>.git
    - **Web UI:** **Datacenter → Storage → `backup-hdd` → Edit → Backup
      Retention**: Keep Last 2. Then **Datacenter → Backup → Add**: storage
      `backup-hdd`, schedule `mon,thu 02:00`, the server VM, mode Snapshot,
-     compression ZSTD, **Repeat missed** on.
+     compression ZSTD; on the **Advanced** tab, **Repeat missed** on.
    - **Shell:**
 
      ```bash
