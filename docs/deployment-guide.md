@@ -396,32 +396,87 @@ accepts the Samba login from a client, and
 `dig @<SERVER_IP> example.com` answers.
 
 ## 8. Pi-hole first login and web access
-<!-- Set the web password over an SSH tunnel, then set
-pihole_web_password_configured and pihole_enable_web_access and rerun. -->
 
-*Where:*
+*Where:* admin PC, then the VM over SSH. Details:
+[Pi-hole](modules/pihole.md).
 
 *Steps:*
 
-*Done when:*
+1. Set your web password. Pi-hole starts with a random one, and the UI
+   listens on loopback only until this is done:
+
+   ```bash
+   ssh -t <ADMIN_USER>@<SERVER_IP> \
+     sudo docker exec -it pihole-pihole-1 pihole setpassword
+   ```
+
+2. Check the login through a tunnel, at `http://localhost:8080/admin`:
+
+   ```bash
+   ssh -L 8080:127.0.0.1:80 <ADMIN_USER>@<SERVER_IP>
+   ```
+
+3. In `host_vars/ubuntu-server.yml`, open the web UI to the LAN and the
+   tailnet:
+
+   ```yaml
+   pihole_web_password_configured: true
+   pihole_enable_web_access: true
+   ```
+
+4. Apply it; the firewall phase opens port 80:
+
+   ```bash
+   mise exec -- ansible-playbook --limit ubuntu-server -K \
+     server_deployment.yaml --tags firewall,pihole --check --diff
+   mise exec -- ansible-playbook --limit ubuntu-server -K \
+     server_deployment.yaml --tags firewall,pihole
+   ```
+
+*Done when:* `http://<SERVER_IP>/admin` accepts your password from another
+machine on the LAN.
 
 ## 9. Point the network at Pi-hole
-<!-- Manual: router DHCP DNS server, Tailscale admin console DNS. -->
 
-*Where:*
+*Where:* the router's admin page and the Tailscale admin console.
 
 *Steps:*
 
-*Done when:*
+1. On the router, set the DHCP DNS server to `<SERVER_IP>`. Do not add a
+   public DNS server as the second entry: clients would use it at random and
+   skip filtering.
+2. Find the server's tailnet address:
+
+   ```bash
+   ssh <ADMIN_USER>@<SERVER_IP> tailscale ip -4
+   ```
+
+3. In the Tailscale admin console, under **DNS → Nameservers**, add that
+   address as a custom global nameserver and turn on **Override local DNS**.
+4. Renew the DHCP lease on a LAN client, or reconnect it.
+
+*Done when:* a LAN client and a tailnet client away from the LAN both get
+`0.0.0.0` for a blocked domain, and both appear in Pi-hole's query log.
 
 ## 10. Gitea first-run setup
-<!-- Wizard: keep SQLite and the prefilled URLs, create the admin account. -->
 
-*Where:*
+*Where:* browser on the LAN. Details: [Gitea](modules/gitea.md).
 
 *Steps:*
 
-*Done when:*
+1. Open `http://<SERVER_IP>:3000`. Keep SQLite and the prefilled server
+   settings: the domain `<SERVER_IP>`, SSH port `222`, and the base URL.
+2. Expand **Administrator Account Settings** and create your admin account
+   there; otherwise the first account to register becomes admin.
+3. After installing, add your public key under **Settings → SSH / GPG
+   Keys**.
+
+*Done when:* the page shows Gitea's home, not the installation page, and
+cloning a test repository works over SSH:
+
+```bash
+git clone ssh://git@<SERVER_IP>:222/<user>/<repo>.git
+```
 
 ## 11. Backups
 <!-- Proxmox backup job for the VMs and the data disk, plus a restore test;
