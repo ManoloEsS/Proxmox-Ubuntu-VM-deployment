@@ -9,6 +9,9 @@ shown and then used where listed.
 | `<LAN_CIDR>` | `192.168.1.0/24` | | Before you start | `group_vars`: `lan_subnet` |
 | `<GATEWAY_IP>` | `192.168.1.1` | | Before you start | Step 1 |
 | `<PROXMOX_IP>` | `192.168.1.23` | | Step 1 | Steps 1–3 |
+| `<DOMAIN>` | `home.arpa` | | Step 1 | Proxmox hostname |
+| `<VM_DISK_ID>` | `ata-<MODEL>_<SERIAL>` | | Step 1 | Step 1 (shell) |
+| `<BACKUP_DISK_ID>` | `ata-<MODEL>_<SERIAL>` | | Step 1 | Step 1 (shell) |
 | `<VM_ID>` | `100` | | Step 2 | Steps 2–3 |
 | `<SERVER_IP>` | `192.168.1.100` | | Step 2 | `hosts.yaml` |
 | `<ADMIN_USER>` | `admin` | | Step 2 | `group_vars`: `admin_user`, `ansible_user` |
