@@ -7,59 +7,152 @@ server. Explanations live in the module docs; this guide only links to them.
 
 ## Before you start
 
-<!-- Tools on the admin PC (mise, Ansible), SSH keys, Tailscale account, what
-you need to know (IPs, disk UUIDs). -->
+*Where:* admin PC.
+
+*Steps:*
+
+1. Check the hardware against the
+   [requirements](platform/proxmox.md#requirements).
+2. Install Git and [mise](https://mise.jdx.dev), clone this repository and
+   install its tools (Ansible, with the collections the playbooks use, and the
+   Markdown linter):
+
+   ```bash
+   git clone <REPO_URL> server_ansible
+   cd server_ansible
+   mise install
+   ```
+
+3. Create an SSH key pair if you have none; cloud-init installs the public key
+   on the VM in step 2:
+
+   ```bash
+   ssh-keygen -t ed25519
+   ```
+
+4. Have ready: the [Proxmox VE ISO](https://www.proxmox.com/en/downloads)
+   on a USB stick, a Tailscale account, and admin access to your router.
+5. Copy the [worksheet](templates/worksheet.md) and fill in values as you go.
+
+Conventions for the rest of the guide:
+
+- Ansible commands run from `server_setup/` and start with `mise exec --`.
+- `-K` prompts for the sudo password.
+- Every Ansible run is done twice: with `--check --diff` first, then for real.
+
+*Done when:* `mise exec -- ansible --version` reports ansible-core 2.22, an
+SSH key exists, and the worksheet has the LAN subnet and gateway.
 
 ## 1. Prepare the Proxmox host
-
 <!-- Link to docs/platform/proxmox.md and sa510-link-policy.md. -->
 
-## 2. Create the VM
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 2. Create the VM
 <!-- Link to docs/platform/vm-provisioning.md. -->
 
-## 3. Attach the data disk
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 3. Attach the data disk
 <!-- Add the Samba data disk to the VM, format it ext4 and record its UUID;
 link to docs/platform/storage.md. Must happen before the deployment run. -->
 
-## 4. Add the host to the inventory
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 4. Add the host to the inventory
 <!-- hosts.yaml group (prod/test), host_vars file: samba_disk_uuid and per-host
 switches. -->
 
-## 5. Bootstrap
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 5. Bootstrap
 <!-- bootstrap.yml with --check --diff, then a real run. -->
 
-## 6. Join the tailnet
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 6. Join the tailnet
 <!-- Manual: sudo tailscale up, approve the device, test Tailscale SSH. -->
 
-## 7. Deploy the services
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 7. Deploy the services
 <!-- server_deployment.yaml: check run first, then real run; --tags and --limit.
 Runs firewall, Samba, Docker, Pi-hole, then Gitea. -->
 
-## 8. Pi-hole first login and web access
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 8. Pi-hole first login and web access
 <!-- Set the web password over an SSH tunnel, then set
 pihole_web_password_configured and pihole_enable_web_access and rerun. -->
 
-## 9. Point the network at Pi-hole
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 9. Point the network at Pi-hole
 <!-- Manual: router DHCP DNS server, Tailscale admin console DNS. -->
 
-## 10. Gitea first-run setup
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 10. Gitea first-run setup
 <!-- Wizard: keep SQLite and the prefilled URLs, create the admin account. -->
 
-## 11. Backups
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 11. Backups
 <!-- Proxmox backup job for the VMs and the data disk, plus a restore test;
 link to docs/platform/backups.md. -->
 
-## 12. Final checks
+*Where:*
 
+*Steps:*
+
+*Done when:*
+
+## 12. Final checks
 <!-- Short checklist across all services, linking to each module's Verify
 section. -->
+
+*Where:*
+
+*Steps:*
+
+*Done when:*
