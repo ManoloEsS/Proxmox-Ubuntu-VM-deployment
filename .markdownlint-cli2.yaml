@@ -1,4 +1,5 @@
-# Markdown lint settings; run `mise exec -- markdownlint-cli2` from the repo root.
+# Markdown lint settings for markdownlint-cli2 (optional, installed
+# separately); run `markdownlint-cli2` from the repo root.
 config:
   default: true
   # 80 columns; tables cannot wrap and long URLs (no spaces) are allowed.

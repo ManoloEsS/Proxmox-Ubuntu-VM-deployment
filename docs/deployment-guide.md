@@ -14,8 +14,7 @@ server. Explanations live in the module docs; this guide only links to them.
 1. Check the hardware against the
    [requirements](platform/proxmox.md#requirements).
 2. Install Git and [mise](https://mise.jdx.dev), clone this repository and
-   install its tools (Ansible, with the collections the playbooks use, and the
-   Markdown linter):
+   install its tools (Ansible, with the collections the playbooks use):
 
    ```bash
    git clone <REPO_URL> server_ansible
