@@ -1,7 +1,8 @@
 # Deployment worksheet
 
 Copy this file and fill it in as you follow the
-[deployment guide](../deployment-guide.md). Each value is decided at the step
+[deployment guide](../deployment-guide.md). The [glossary](../glossary.md)
+explains each value. Each value is decided at the step
 shown and then used where listed.
 
 | Value | Example | Yours | Decided in | Used in |
@@ -13,6 +14,7 @@ shown and then used where listed.
 | `<VM_DISK_ID>` | `ata-<MODEL>_<SERIAL>` | | Step 1 | Step 1 (shell) |
 | `<BACKUP_DISK_ID>` | `ata-<MODEL>_<SERIAL>` | | Step 1 | Step 1 (shell) |
 | `<VM_ID>` | `100` | | Step 2 | Steps 2–3 |
+| `<VM_NAME>` | `ubuntu-server` | | Step 2 | Proxmox VM name |
 | `<SERVER_IP>` | `192.168.1.100` | | Step 2 | `hosts.yaml` |
 | `<ADMIN_USER>` | `admin` | | Step 2 | `group_vars`: `admin_user`, `ansible_user` |
 | `<DATA_DISK_UUID>` | — | | Step 3 | `host_vars`: `samba_disk_uuid` |

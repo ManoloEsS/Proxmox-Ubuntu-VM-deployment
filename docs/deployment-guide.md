@@ -31,7 +31,8 @@ server. Explanations live in the module docs; this guide only links to them.
 
 4. Have ready: the [Proxmox VE ISO](https://www.proxmox.com/en/downloads)
    on a USB stick, a Tailscale account, and admin access to your router.
-5. Copy the [worksheet](templates/worksheet.md) and fill in values as you go.
+5. Copy the [worksheet](templates/worksheet.md) and fill in values as you go;
+   the [glossary](glossary.md) explains each placeholder.
 
 Conventions for the rest of the guide:
 
@@ -188,7 +189,7 @@ web UI answers at `https://<PROXMOX_IP>:8006`, and the host is in the tailnet
 ### Option A: web UI
 
 1. Right-click template 9000 → **Clone**: mode **Full Clone**, target storage
-   `vm-storage`, VM ID `<VM_ID>`, name `ubuntu-server`.
+   `vm-storage`, VM ID `<VM_ID>`, name `<VM_NAME>`.
 2. **Hardware:** memory 6144 MiB; select the hard disk → **Disk Action →
    Resize** to 80 GiB.
 3. **Cloud-Init:** user `<ADMIN_USER>`, a password, DNS domain `<DOMAIN>`, DNS
@@ -200,7 +201,7 @@ web UI answers at `https://<PROXMOX_IP>:8006`, and the host is in the tailnet
 As root, with your public key copied to the host (here `/root/admin.pub`):
 
 ```bash
-qm clone 9000 <VM_ID> --name ubuntu-server --full 1 --storage vm-storage
+qm clone 9000 <VM_ID> --name <VM_NAME> --full 1 --storage vm-storage
 qm resize <VM_ID> scsi0 80G
 read -rsp 'VM password: ' PW; echo
 qm set <VM_ID> --memory 6144 --cores 2 --ciuser <ADMIN_USER> \
