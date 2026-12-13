@@ -293,6 +293,12 @@ answers SSH at `<SERVER_IP>` with your key, the root filesystem is about
    Tailscale is on by default (`tailscale_enabled`). Pi-hole web access is
    turned on later, in step 8.
 
+These are the only values you must set. Everything else (images, ports,
+upstream DNS, paths) has a working default in `group_vars`; change it only
+to customise, using the variables table in each
+[module doc](modules/). The Compose templates in `templates/` are filled
+from these variables by Ansible and are not edited by hand.
+
 *Done when:* both commands succeed. `ansible.cfg` checks host keys, so the
 server's key must already be known from the login in step 2.
 
@@ -356,14 +362,38 @@ in Proxmox shows its IP addresses (the guest agent answers).
 the tailnet works.
 
 ## 7. Deploy the services
-<!-- server_deployment.yaml: check run first, then real run; --tags and --limit.
-Runs firewall, Samba, Docker, Pi-hole, then Gitea. -->
 
-*Where:*
+*Where:* admin PC, in `server_setup/`, then the VM over SSH. Details: the
+[module docs](modules/), one per phase.
 
 *Steps:*
 
-*Done when:*
+1. Preview, then run. The phases run in order: firewall, Samba, Docker,
+   Pi-hole, Gitea.
+
+   ```bash
+   mise exec -- ansible-playbook --limit ubuntu-server -K \
+     server_deployment.yaml --check --diff
+   mise exec -- ansible-playbook --limit ubuntu-server -K \
+     server_deployment.yaml
+   ```
+
+   On a new VM the preview skips what depends on packages it would install
+   (Samba's share, Docker and the containers). A run stops at the first
+   failure; after fixing it, run again. To run one phase, add
+   `--tags firewall`, `samba`, `docker`, `pihole` or `gitea`.
+2. Set the Samba password for the admin account; Samba keeps its own:
+
+   ```bash
+   ssh -t <ADMIN_USER>@<SERVER_IP> sudo smbpasswd -a <ADMIN_USER>
+   ```
+
+Gitea's setup page is open to anyone who can reach it until step 10 is
+done; do it soon after this step.
+
+*Done when:* a second run reports `changed=0`, `\\<SERVER_IP>\files`
+accepts the Samba login from a client, and
+`dig @<SERVER_IP> example.com` answers.
 
 ## 8. Pi-hole first login and web access
 <!-- Set the web password over an SSH tunnel, then set
