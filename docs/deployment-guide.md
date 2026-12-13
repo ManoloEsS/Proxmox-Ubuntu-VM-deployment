@@ -3,8 +3,6 @@
 Every command and manual step, in order, to go from bare hardware to a running
 server. Explanations live in the module docs; this guide only links to them.
 
-<!-- Commands are run from server_setup/ unless stated. -->
-
 ## Before you start
 
 *Where:* admin PC.
