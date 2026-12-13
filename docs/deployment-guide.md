@@ -55,8 +55,11 @@ SSH key exists, and the worksheet has the LAN subnet and gateway.
    `pve.<DOMAIN>`, static `<PROXMOX_IP>`, gateway `<GATEWAY_IP>`.
 3. Switch to the free repository, upgrade, and create the storage, using
    either the web UI or the shell below.
-4. Reference build only: apply the
-   [SA510 link policy](platform/sa510-link-policy.md).
+4. Reference build only: apply the SA510 SATA link policy before the VMs
+   use the SSD. It is a separate playbook in `proxmox_setup/`, run from the
+   repo root against the host over SSH with a sudo-capable user. See
+   [SA510 link policy: Ansible deployment](platform/sa510-link-policy.md#ansible-deployment)
+   for the commands, and skip this item on other hardware.
 5. Install Tailscale on the host for remote administration, then approve it
    in the Tailscale admin console:
 
@@ -299,22 +302,58 @@ mise exec -- ansible ubuntu-server -m ping
 ```
 
 ## 5. Bootstrap
-<!-- bootstrap.yml with --check --diff, then a real run. -->
 
-*Where:*
+*Where:* admin PC, in `server_setup/`. Details:
+[Bootstrap](modules/bootstrap.md).
 
 *Steps:*
 
-*Done when:*
+1. Preview, then run:
+
+   ```bash
+   mise exec -- ansible-playbook --limit ubuntu-server -K bootstrap.yml \
+     --check --diff
+   mise exec -- ansible-playbook --limit ubuntu-server -K bootstrap.yml
+   ```
+
+   On a new VM the preview skips the Tailscale install, because the
+   repository it adds does not exist yet.
+2. If the run reports a pending reboot, reboot the VM and wait for SSH:
+
+   ```bash
+   ssh -t <ADMIN_USER>@<SERVER_IP> sudo reboot
+   ```
+
+*Done when:* a second run reports `changed=0`, and the VM's **Summary** page
+in Proxmox shows its IP addresses (the guest agent answers).
 
 ## 6. Join the tailnet
-<!-- Manual: sudo tailscale up, approve the device, test Tailscale SSH. -->
 
-*Where:*
+*Where:* the VM over SSH, then the Tailscale admin console.
 
 *Steps:*
 
-*Done when:*
+1. Log the VM in to your tailnet and open the URL it prints:
+
+   ```bash
+   ssh -t <ADMIN_USER>@<SERVER_IP> sudo tailscale up
+   ```
+
+2. In the admin console, approve the device if your tailnet requires it.
+   Consider disabling key expiry for the server, so it does not drop off the
+   tailnet after the key's lifetime.
+3. From the admin PC, connect over the tailnet. With MagicDNS, the device's
+   name is the VM's hostname, `<VM_NAME>`:
+
+   ```bash
+   ssh <ADMIN_USER>@<VM_NAME>
+   ```
+
+   This uses Tailscale SSH, so your tailnet policy must allow it. The
+   default policy allows it for your own devices, after a browser check.
+
+*Done when:* `tailscale status` on the VM shows it connected, and SSH over
+the tailnet works.
 
 ## 7. Deploy the services
 <!-- server_deployment.yaml: check run first, then real run; --tags and --limit.
