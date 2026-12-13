@@ -17,4 +17,5 @@ shown and then used where listed.
 | `<VM_NAME>` | `ubuntu-server` | | Step 2 | Proxmox VM name |
 | `<SERVER_IP>` | `192.168.1.100` | | Step 2 | `hosts.yaml` |
 | `<ADMIN_USER>` | `admin` | | Step 2 | `group_vars`: `admin_user`, `ansible_user` |
+| `<DATA_DISK_SIZE>` | `100` | | Step 3 | Step 3 |
 | `<DATA_DISK_UUID>` | — | | Step 3 | `host_vars`: `samba_disk_uuid` |

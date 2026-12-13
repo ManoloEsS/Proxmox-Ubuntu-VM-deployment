@@ -30,6 +30,8 @@ the [worksheet](templates/worksheet.md).
 - **`<ADMIN_USER>`:** The Linux account cloud-init creates on first boot, with
   your SSH key. You log in as this user, and Ansible uses it (`admin_user`,
   `ansible_user`).
+- **`<DATA_DISK_SIZE>`:** Size in GiB of the VM's Samba data disk. It comes
+  out of `vm-storage`, so leave room for the root disks of every VM.
 - **`<DATA_DISK_UUID>`:** The filesystem UUID of the VM's Samba data disk. The
   playbook mounts only this filesystem and refuses any other (`samba_disk_uuid`
   in `host_vars`).

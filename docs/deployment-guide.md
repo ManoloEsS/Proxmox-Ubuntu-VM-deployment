@@ -216,15 +216,38 @@ answers SSH at `<SERVER_IP>` with your key, the root filesystem is about
 80 GiB (`df -h /`), and sudo asks for the password.
 
 ## 3. Attach the data disk
-<!-- Add the Samba data disk to the VM, format it ext4 and record its UUID;
-link to docs/platform/vm-provisioning.md#disk-layout. Must happen before the
-deployment run. -->
 
-*Where:*
+*Where:* Proxmox web UI or shell, then the VM. Background:
+[Disk layout](platform/vm-provisioning.md#disk-layout).
 
 *Steps:*
 
-*Done when:*
+1. Add a `<DATA_DISK_SIZE>` GiB disk to the VM as `scsi1` on `vm-storage`,
+   with backup enabled. The VM can stay running.
+   - **Web UI:** VM → **Hardware → Add → Hard Disk**: bus SCSI 1, storage
+     `vm-storage`, `<DATA_DISK_SIZE>` GiB, **Discard** and **SSD emulation**
+     on, **Backup** on.
+   - **Shell** (as root):
+
+     ```bash
+     qm set <VM_ID> --scsi1 vm-storage:<DATA_DISK_SIZE>,discard=on,ssd=1
+     ```
+
+2. In the VM, format the new disk as ext4 and read its UUID. The by-id name
+   always points at `scsi1`, so no other disk can be formatted by mistake:
+
+   ```bash
+   DISK=/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+   lsblk -o NAME,SIZE,FSTYPE "$DISK"   # expected size, no filesystem
+   sudo mkfs.ext4 -L samba-data "$DISK"
+   sudo blkid -s UUID -o value "$DISK"
+   ```
+
+3. Record the UUID in the worksheet as `<DATA_DISK_UUID>`. Do not mount the
+   disk; Ansible mounts it in step 7.
+
+*Done when:* `lsblk -f` in the VM shows the disk as ext4, labelled
+`samba-data`, not mounted, and its UUID is in the worksheet.
 
 ## 4. Add the host to the inventory
 <!-- hosts.yaml group (prod/test), host_vars file: samba_disk_uuid and per-host
